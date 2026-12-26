@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>试卷练习</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700;900&display=swap">
+<style>
+/* 试卷练习：普通华文 / 高级华文两个标签，各有 M（我的错题）和 S（专项练习）组。题目数据在 papers/data.js。 */
+:root{
+  --paper:#F6F8FC; --surface:#FFFFFF; --ink:#18233A; --muted:#5B6782; --line:#D6DDEB;
+  --blue:#2350C8; --blue-soft:#E3EAFB; --hl:#FFE066; --good:#1E8A4C; --good-soft:#DDF3E5; --bad:#C23B3B; --bad-soft:#FBE3E1;
+  --body:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif; color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{--paper:#0F1626;--surface:#172238;--ink:#E8EDF7;--muted:#9AA6C0;--line:#2B3954;--blue:#7FA2FF;--blue-soft:#1F2D4D;--hl:#8A6F00;--good:#5BD08A;--good-soft:#173A28;--bad:#FF8A80;--bad-soft:#4A2020;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:18px;line-height:1.7;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.wrap{max-width:780px;margin:0 auto;padding-block:20px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font:900 30px/1.2 var(--body)}
+h1 mark{background:linear-gradient(transparent 55%,var(--hl) 55%);color:inherit}
+.who{font-size:15px;color:var(--muted)}
+.who a,.who button{color:var(--blue);background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer}
+.tabs{display:flex;gap:8px}
+.tabs a{flex:1;text-align:center;border:2px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:10px;font:700 18px/1.2 var(--body);text-decoration:none}
+.tabs a[aria-current="page"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.sets{display:flex;gap:8px;flex-wrap:wrap}
+.sets a{border:1.5px solid var(--line);border-radius:999px;padding:3px 12px;background:var(--surface);color:var(--ink);text-decoration:none;font-size:15px}
+.sets a[aria-current="page"]{border-color:var(--blue);background:var(--blue-soft);color:var(--blue);font-weight:700}
+.sets .lab{font-size:13px;color:var(--muted);align-self:center;margin-right:-2px}
+.setinfo{font-size:15px;color:var(--muted);margin:0}
+.modes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.modes button{border:2px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:6px 12px;font:700 15px/1.3 var(--body);cursor:pointer}
+.modes button[aria-pressed="true"]{border-color:var(--blue);color:var(--blue);background:var(--blue-soft)}
+.modes select{font:inherit;font-size:15px;padding:6px 8px;border:2px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.card{background:var(--surface);border:2px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.progress{height:6px;background:var(--blue-soft);border-radius:6px;overflow:hidden}.progress i{display:block;height:100%;background:var(--blue)}
+.src{font-size:14px;color:var(--muted)}.src b{color:var(--ink)}
+.passage{background:var(--paper);border-left:4px solid var(--blue);border-radius:8px;padding:10px 14px;font-size:17px;line-height:1.9}
+.passage p{margin:0 0 6px;text-indent:2em}.passage .pn{font-size:13px;color:var(--muted);text-indent:0;margin-bottom:0}
+.passage u,.stem u{text-decoration:none;border-bottom:2px solid currentColor}
+.pic{max-width:100%;height:auto;border:1.5px solid var(--line);border-radius:8px;background:#fff}
+.stem{font:700 20px/1.7 var(--body);margin:0}
+.ask{margin:0;color:var(--muted);font-size:16px}
+.opts{display:flex;flex-direction:column;gap:8px}
+.opt{display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;border:2px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer}
+.opt:hover:not([disabled]){border-color:var(--blue)}.opt .n{flex:none;font-weight:900;min-width:2.4em}
+.opt.right{border-color:var(--good);background:var(--good-soft)}.opt.wrong{border-color:var(--bad);background:var(--bad-soft)}.opt[disabled]{cursor:default}
+textarea{width:100%;min-height:130px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;background:var(--surface);color:var(--ink);resize:vertical}
+textarea:focus{outline:none;border-color:var(--blue)}
+.btn{border:0;border-radius:12px;padding:12px 20px;font:700 18px/1 var(--body);background:var(--blue);color:#fff;cursor:pointer}
+.btn.ghost{background:var(--blue-soft);color:var(--blue)}.btn[disabled]{opacity:.45;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.fb{border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.fb.ok{background:var(--good-soft)}.fb.no{background:var(--bad-soft)}.fb.info{background:var(--blue-soft)}
+.fb h3{margin:0;font-size:19px}.fb p{margin:0}
+.was{font-size:16px;border:1.5px dashed var(--line);border-radius:10px;padding:8px 12px;background:var(--surface)}
+.why{display:flex;flex-direction:column;gap:6px;font-size:16px}
+.why div{background:var(--surface);border-radius:10px;padding:8px 12px;border:1.5px solid var(--line)}.why .r{border-color:var(--good)}.why .x{border-color:var(--bad)}
+.note2{font-size:16px;background:var(--surface);border-radius:10px;padding:8px 12px}
+.chk{display:flex;flex-direction:column;gap:6px}
+.chk label{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;font-size:16px;cursor:pointer}
+.chk label.found{border-color:var(--good)}.chk input{width:22px;height:22px;flex:none;margin-top:3px}
+.warn{color:var(--bad);font-weight:700;margin:0}
+.score{font:900 34px/1.1 var(--body)}
+.tips{margin:0;padding-left:1.3em;font-size:16px}
+.flag{align-self:flex-end;background:none;border:0;color:var(--muted);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer}
+.flagbox{display:flex;flex-direction:column;gap:8px;font-size:15px;border-top:1.5px solid var(--line);padding-top:10px}
+.flagbox select,.flagbox input{font:inherit;font-size:16px;padding:6px 8px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.missed{margin:0;padding-left:1.2em;font-size:16px}
+.savenote{font-size:13px;color:var(--muted);margin:0}.savenote.saved,.savenote.ready{color:var(--good)}.savenote.error{color:var(--bad)}
+input[type=text]{background:var(--surface);color:var(--ink);border:2px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:18px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>试卷<mark>练习</mark></h1></header>
+  <div id="who" class="who"></div>
+  <nav class="tabs" id="tabs" aria-label="普通华文 / 高级华文"></nav>
+  <div class="sets" id="sets"></div>
+  <p class="setinfo" id="setinfo"></p>
+  <div class="modes" id="modes"></div>
+  <div class="card" id="stage"></div>
+  <p id="saveNote" class="savenote"></p>
+  <p class="hint"><a href="index.html" style="color:var(--blue)">← 回到华文练习首页</a></p>
+</div>
+<script src="papers/data.js"></script>
+<script>
+{
+/* ---------- 标签、组、本地存储 ---------- */
+const TABS={CL:{name:"普通华文",key:"zpcl"},HCL:{name:"高级华文",key:"zphcl"}};
+const FLAG_CH=699;
+const D=window.PP_DATA||{CL:{sets:[]},HCL:{sets:[]}};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const LSget=k=>{try{return localStorage.getItem(k)}catch(e){return null}},LSset=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const P=new URLSearchParams(location.search);
+let TAB=P.get("t");if(!TABS[TAB])TAB=LSget("hmt-paper-tab");if(!TABS[TAB])TAB="CL";LSset("hmt-paper-tab",TAB);
+const KEY=TABS[TAB].key,SETS=(D[TAB]&&D[TAB].sets)||[];
+let SID=P.get("s");if(!SETS.some(s=>s.id===SID))SID=LSget(KEY+"-set");if(!SETS.some(s=>s.id===SID))SID=SETS.length?SETS[0].id:"";LSset(KEY+"-set",SID);
+const SET=SETS.find(s=>s.id===SID)||{id:"",ch:0,name:"",items:[]};
+const CHNUM=SET.ch;const ITEMS=SET.items||[];
+window.HMT_PP={TAB,SID,CHNUM,n:ITEMS.length}; /* 测试用 */
+document.title=`试卷练习 · ${TABS[TAB].name}${SET.id?" · "+SET.id:""}`;
+
+/* ---------- Supabase（和词语练习同一张表 hmt_progress） ---------- */
+const SUPA={url:"https://yezqrwjtwwhnuawmjeod.supabase.co",key:"sb_publishable_HTl05cHUNd1LJ_-ai8GaAw_oXjk-NCT"};
+let LEARNER=LSget("vocab-learner")||"";
+const cleanName=s=>String(s||"").trim().replace(/[^A-Za-z0-9 _-]/g,"").slice(0,30);
+function supaDB(learner,ch){
+  const H={"apikey":SUPA.key,"Content-Type":"application/json"};const base=SUPA.url+"/rest/v1/hmt_progress";
+  const fail=async r=>{let m="";try{const j=await r.json();m=[j.message,j.details,j.hint].filter(Boolean).join(" ")}catch(e){}return {code:"error "+r.status+(m?"："+m:""),message:m}};
+  return {doc(p,c=ch){const i=p.indexOf("/"),kind=p.slice(0,i),key=p.slice(i+1);return {
+    async set(data){const r=await fetch(base+"?on_conflict=learner,chapter,kind,key",{method:"POST",headers:{...H,"Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({learner,chapter:c,kind,key,data,updated_at:new Date().toISOString()})});if(!r.ok)throw await fail(r)},
+    async get(){const r=await fetch(base+`?learner=eq.${encodeURIComponent(learner)}&chapter=eq.${c}&kind=eq.${kind}&key=eq.${encodeURIComponent(key)}&select=data`,{headers:H});if(!r.ok)throw await fail(r);const j=await r.json();return {exists:j.length>0,data:()=>j[0]&&j[0].data}}}}};
+}
+
+/* ---------- 进度：题目、错题、间隔复习 ---------- */
+const DAY=864e5,ROUND=20,MIX_AT=10,MIX_TRICKY=6,GRADUATE=2;
+const LKEY=`${KEY}-${SID}-learner-${LEARNER.toLowerCase()}`;
+let L={seen:{},tricky:[],ans:{},updatedAt:0};
+const loadL=()=>{try{const s=JSON.parse(LSget(LKEY)||"null");if(s&&s.seen){L=s;L.ans=L.ans||{};L.tricky=L.tricky||[]}}catch(e){}};loadL();
+let learnerDirty=false;
+const saveL=()=>{L.updatedAt=Date.now();learnerDirty=true;LSset(LKEY,JSON.stringify(L));scheduleSave()};
+const isTricky=k=>L.tricky.includes(k);
+const lastAsked=k=>(L.seen[k]&&L.seen[k].last)||0;
+const isDue=k=>{const s=L.seen[k];return !!(s&&s.d&&s.d<=Date.now()&&!isTricky(k))};
+/* 答错 → 错题；错题连续答对 2 次 → 移出错题，3 天后复习；复习答对 → 再 7 天后复习；之后不再安排。复习答错 → 回到错题。 */
+function record(k,ok){loadL();const s=L.seen[k]||(L.seen[k]={n:0,ok:0,streak:0,last:0,d:0,g:0});const now=Date.now();let msg="";
+  const wasDue=s.d&&s.d<=now;s.n++;s.last=now;
+  if(ok){s.ok++;s.streak++;
+    if(isTricky(k)){if(s.streak>=GRADUATE){L.tricky=L.tricky.filter(x=>x!==k);s.g=1;s.d=now+3*DAY;msg="grad"}else msg="once"}
+    else if(wasDue){if(s.g===1){s.g=2;s.d=now+7*DAY;msg="rev1"}else{s.g=3;s.d=0;msg="rev2"}}}
+  else{s.streak=0;s.g=0;s.d=0;if(!isTricky(k))L.tricky.push(k);msg="bad"}
+  saveL();return msg}
+
+/* ---------- 题型筛选（M 组）、练习方式 ---------- */
+const TYPES=[...new Set(ITEMS.map(x=>x.type))];
+let TYPE=LSget(`${KEY}-${SID}-type`)||"";if(TYPE&&!TYPES.includes(TYPE))TYPE="";
+let MODE="round";
+const pool=()=>ITEMS.filter(x=>!TYPE||x.type===TYPE);
+function counts(){const p=pool();return{all:p.length,fresh:p.filter(x=>!L.seen[x.id]).length,tricky:p.filter(x=>isTricky(x.id)).length,due:p.filter(x=>isDue(x.id)).length}}
+function buildRound(){const all=pool();const trk=all.filter(x=>isTricky(x.id)).sort((a,b)=>lastAsked(a.id)-lastAsked(b.id));
+  if(MODE==="tricky")return trk;                     /* 只做错题：一次全部 */
+  if(MODE==="review")return shuffle(all.filter(x=>isDue(x.id)));
+  const fresh=shuffle(all.filter(x=>!L.seen[x.id]));
+  if(MODE==="new")return fresh.slice(0,ROUND);
+  const pick=[],add=l=>{for(const x of l){if(pick.length>=ROUND)break;if(!pick.includes(x))pick.push(x)}};
+  if(trk.length>MIX_AT)add(trk.slice(0,MIX_TRICKY));
+  add(fresh);add(trk);add(all.filter(x=>L.seen[x.id]&&!isTricky(x.id)).sort((a,b)=>lastAsked(a.id)-lastAsked(b.id)));
+  return shuffle(pick)}
+
+/* ---------- 页面头部 ---------- */
+function header(){
+  $("#who").innerHTML=LEARNER?`正在练习：<b>${esc(LEARNER)}</b> · <button id="chg">换名字</button>`:"";
+  if(LEARNER)$("#chg").onclick=()=>{try{localStorage.removeItem("vocab-learner")}catch(e){}location.reload()};
+  $("#tabs").innerHTML=Object.entries(TABS).map(([t,o])=>`<a href="?t=${t}" ${t===TAB?'aria-current="page"':""}>${o.name}</a>`).join("");
+  const M=SETS.filter(s=>s.id[0]==="M"),S=SETS.filter(s=>s.id[0]==="S");
+  const chip=s=>`<a href="?t=${TAB}&s=${s.id}" ${s.id===SID?'aria-current="page"':""} title="${esc(s.name)}">${s.id} ${esc(s.short||s.name)}</a>`;
+  $("#sets").innerHTML=(M.length?`<span class="lab">我的错题</span>${M.map(chip).join("")}`:"")+(S.length?`<span class="lab" style="margin-left:6px">专项练习</span>${S.map(chip).join("")}`:"");
+  $("#setinfo").textContent=SET.id?`${SET.id} ${SET.name}${SET.desc?" · "+SET.desc:""} · 共 ${ITEMS.length} 题`:"这个标签还没有题目。";
+  modes()}
+function modes(){if(!SET.id){$("#modes").innerHTML="";return}const c=counts();
+  const b=(m,t)=>`<button data-m="${m}" aria-pressed="${MODE===m}">${t}</button>`;
+  $("#modes").innerHTML=b("round",`下一轮（${Math.min(ROUND,c.all)}题）`)+b("new",`只做新题（${c.fresh}）`)+b("tricky",`只做错题（${c.tricky}）`)+b("review",`今天要复习（${c.due}）`)
+    +(SET.id[0]==="M"&&TYPES.length>1?`<select id="type" aria-label="题型"><option value="">全部题型</option>${TYPES.map(t=>`<option${t===TYPE?" selected":""}>${esc(t)}</option>`).join("")}</select>`:"");
+  document.querySelectorAll("#modes button").forEach(x=>x.onclick=()=>{MODE=x.dataset.m;start()});
+  const ts=$("#type");if(ts)ts.onchange=()=>{TYPE=ts.value;LSset(`${KEY}-${SID}-type`,TYPE);start()}}
+
+/* ---------- 题目 ---------- */
+const fmtStem=s=>esc(s).replace(/__(.+?)__/g,"<u>$1</u>").replace(/\n/g,"<br>");
+const passageHTML=x=>(x.passage&&x.passage.length?`<div class="passage">${x.passage.map(b=>(b.h?`<p class="pn">${esc(b.h)}</p>`:"")+`<p>${fmtStem(b.p)}</p>`).join("")}</div>`:"")
+  +(x.img?`<img class="pic" src="papers/img/${esc(x.img)}" alt="原卷图片" loading="lazy">`:"");
+let Q=null;
+function start(){modes();const items=buildRound();
+  if(!items.length){const msg={tricky:"还没有错题。答错的题会放到这里。",review:"今天没有要复习的题。",new:"新题都做过了。可以点“下一轮”复习做过的题。"}[MODE]||"这一组还没有题目。";
+    $("#stage").innerHTML=`<p style="margin:0">${msg}</p>`;return}
+  Q={items,k:0,score:0,missed:[],done:false};render()}
+function render(){const x=Q.items[Q.k];Q.done=false;
+  $("#stage").innerHTML=`<div class="meta"><span>第 ${Q.k+1} / ${Q.items.length} 题 · ${esc(x.type)}</span><span>得分 ${Q.score}${isTricky(x.id)?" · 错题":""}</span></div>
+    <div class="progress"><i style="width:${Math.round(Q.k/Q.items.length*100)}%"></i></div>
+    <div class="src"><b>${esc(x.src)}</b> · ${esc(x.sec||"")}</div>${passageHTML(x)}
+    <p class="stem">${fmtStem(x.stem)}</p>`+(x.kind==="open"?openHTML(x):mcqHTML(x))+`<div id="fb"></div><div id="flagwrap"></div>`;
+  if(x.kind==="open"){$("#go").onclick=()=>checkOpen(x);$("#ans").focus({preventScroll:true})}
+  else document.querySelectorAll(".opt").forEach(b=>b.onclick=()=>answerMcq(x,+b.dataset.i))}
+function mcqHTML(x){return (x.ask?`<p class="ask">${esc(x.ask)}</p>`:"")+`<div class="opts">${x.opts.map((o,i)=>`<button class="opt" data-i="${i}"><span class="n">（${i+1}）</span><span>${fmtStem(o)}</span></button>`).join("")}</div><p class="hint">键盘：按 1–${x.opts.length} 选答案，按 Enter 下一题。</p>`}
+function openHTML(x){return `<textarea id="ans" placeholder="在这里打字写答案。题目有几问，就把每一问都答完整。"></textarea><div class="row"><button class="btn" id="go">写好了，对答案</button></div>`}
+const tipLine=m=>({grad:`<p><b>很好！</b>连续答对两次，这题移出错题，3 天后再复习一次。</p>`,once:`<p>再答对一次，这题就会移出错题。</p>`,rev1:`<p>复习答对了！7 天后再复习一次。</p>`,rev2:`<p>复习完成，这题已经掌握了。</p>`,bad:`<p>这题已放进<b>错题</b>，以后还会出现。</p>`}[m]||"");
+function answerMcq(x,i){if(Q.done)return;Q.done=true;const ok=i===x.ans;
+  document.querySelectorAll(".opt").forEach(b=>{b.disabled=true;const j=+b.dataset.i;if(j===x.ans)b.classList.add("right");else if(j===i)b.classList.add("wrong")});
+  if(ok)Q.score++;else Q.missed.push(x);const m=record(x.id,ok);track.q(ok,x,"mcq");
+  $("#fb").innerHTML=`<div class="fb ${ok?"ok":"no"}"><h3>${ok?"答对了！":`不对，正确答案是（${x.ans+1}）`}</h3>
+    ${x.his?`<div class="was">卷子上：${esc(x.his)}</div>`:""}
+    ${x.keyNote?`<p class="note2">${esc(x.keyNote)}</p>`:""}
+    ${x.note?`<p class="note2">${esc(x.note)}</p>`:""}
+    ${x.why&&x.why.length?`<div class="why">${x.why.map((w,j)=>`<div class="${j===x.ans?"r":j===i?"x":""}"><b>（${j+1}）</b>${esc(w)}</div>`).join("")}</div>`:""}
+    ${tipLine(m)}</div>${nextBtn()}`;afterAnswer(x)}
+function checkOpen(x){const a=$("#ans").value.trim();if(!a){$("#ans").focus();return}
+  $("#ans").readOnly=true;$("#go").disabled=true;
+  const found=x.pts.map(p=>(p.k||[]).some(k=>a.includes(k)));
+  const typos=(x.typos||[]).filter(t=>{try{return new RegExp(t.re).test(a)}catch(e){return false}}).map(t=>t.msg);
+  $("#fb").innerHTML=`<div class="fb info"><h3>对照要点，给自己打分</h3>
+    <p style="font-size:15px">网页先帮你找了一遍（绿框 = 你的答案里好像有）。请自己再看一次：写到了就打勾，没写到就不勾。</p>
+    <div class="chk">${x.pts.map((p,i)=>`<label class="${found[i]?"found":""}"><input type="checkbox" data-m="${p.m}"${found[i]?" checked":""}><span>${esc(p.t)}（${p.m} 分）</span></label>`).join("")}</div>
+    ${typos.length?`<p class="warn">注意错别字：${esc(typos.join("；"))}。写错字要扣 0.5 分。</p>`:""}
+    <div class="row"><button class="btn" id="done">打好分了</button></div></div><div id="res"></div>`;
+  $("#done").onclick=()=>{if(Q.done)return;Q.done=true;const boxes=[...document.querySelectorAll(".chk input")];
+    let s=boxes.reduce((n,b)=>n+(b.checked?+b.dataset.m:0),0);if(typos.length)s=Math.max(0,s-0.5);s=Math.round(s*2)/2;
+    boxes.forEach(b=>b.disabled=true);$("#done").disabled=true;const ok=s>=x.max;
+    if(ok)Q.score++;else Q.missed.push(x);
+    loadL();const list=L.ans[x.id]||(L.ans[x.id]=[]);list.push({t:Date.now(),a:a.slice(0,400),s,m:x.max});if(list.length>3)list.shift();
+    const m=record(x.id,ok);track.q(ok,x,"open");
+    $("#res").innerHTML=`<div class="fb ${ok?"ok":"no"}"><p class="score" style="font-size:24px">${s} / ${x.max} 分${ok?" · 满分！":""}</p>
+      <p><b>参考答案：</b>${esc(x.model)}</p>
+      ${x.his?`<div class="was">你在卷子上写的是：${esc(x.his)}${x.hisNote?`<br><span class="hint" style="font-size:14px">${esc(x.hisNote)}</span>`:""}</div>`:""}
+      ${x.tips&&x.tips.length?`<p><b>怎样写完整：</b></p><ol class="tips">${x.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>`:""}
+      ${tipLine(m)}</div>${nextBtn()}`;afterAnswer(x)}}
+const nextBtn=()=>`<div class="row" style="margin-top:12px"><button class="btn" id="next">${Q.k+1<Q.items.length?"下一题":"看成绩"}</button></div>`;
+function afterAnswer(x){$("#next").onclick=next;$("#next").focus({preventScroll:true});modes();
+  $("#flagwrap").innerHTML=`<button class="flag" id="flagbtn">这题有问题？</button>`;$("#flagbtn").onclick=()=>flagForm(x)}
+function next(){Q.k++;if(Q.k<Q.items.length)render();else results()}
+function results(){track.round();flush();const {score,items,missed}=Q;const pct=score/items.length;
+  $("#stage").innerHTML=`<div class="score">${score}/${items.length}</div><p style="margin:0">${pct===1?"全对！":pct>=.8?"非常好！":pct>=.5?"不错，继续加油！":"别灰心，多练几次就会了！"}</p>
+    ${missed.length?`<div><p style="margin:0 0 4px"><b>要再看看的</b></p><ul class="missed">${missed.map(x=>`<li>${esc(x.src)}（${esc(x.type)}）</li>`).join("")}</ul><p class="hint">这些已放进错题，连续答对两次才会移出。</p></div>`:""}
+    <div class="row"><button class="btn" id="again">再来一轮</button>${missed.length?`<button class="btn ghost" id="redo">只练错的</button>`:""}</div>`;
+  $("#again").onclick=start;if(missed.length)$("#redo").onclick=()=>{Q={items:shuffle(missed),k:0,score:0,missed:[],done:false};render()}}
+addEventListener("keydown",e=>{if(!Q||e.target.tagName==="TEXTAREA"||e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;const x=Q.items[Q.k];
+  if(e.key==="Enter"&&Q.done&&$("#next")){e.preventDefault();next();return}
+  if(x&&x.kind!=="open"&&!Q.done&&/^[1-9]$/.test(e.key)&&+e.key<=x.opts.length)answerMcq(x,+e.key-1)});
+
+/* ---------- 这题有问题（存在章节 699，家长在看板里看） ---------- */
+function flagForm(x){$("#flagwrap").innerHTML=`<div class="flagbox"><b>告诉爸爸妈妈这题哪里有问题</b>
+  <select id="fr"><option>答案好像不对</option><option>别的答案也可以</option><option>题目看不懂</option><option>有错字</option><option>其他</option></select>
+  <input type="text" id="fn" maxlength="200" placeholder="想说的话（可以不写）"><div class="row"><button class="btn ghost" id="fs">发送</button></div></div>`;
+  $("#fs").onclick=async()=>{const data={tab:TAB,set:SID,ch:CHNUM,id:x.id,src:x.src,reason:$("#fr").value,note:$("#fn").value.trim().slice(0,200),learner:LEARNER,at:new Date().toISOString(),status:"open"};
+    try{if(!DB)throw 0;await DB.doc(`learner/flag-${Date.now().toString(36)}-${DEV}`,FLAG_CH).set(data);$("#flagwrap").innerHTML=`<p class="hint">已送出，家长会在看板里看到。谢谢！</p>`}
+    catch(e){$("#flagwrap").innerHTML=`<p class="hint" style="color:var(--bad)">没有送出（没有连上网）。可以直接告诉爸爸妈妈：${esc(x.src)}。</p>`}}}
+
+/* ---------- 练习时间和题数（同词语练习的记录格式） ---------- */
+const UKEY=`${KEY}-${SID}-usage-${LEARNER.toLowerCase()}`;
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+let U={days:{}};const loadU=()=>{try{const x=JSON.parse(LSget(UKEY)||"null");if(x&&x.days)U=x}catch(e){}};loadU();
+let DEV=LSget("vocab-device")||"";if(!DEV){DEV=Math.random().toString(36).slice(2,10);LSset("vocab-device",DEV)}
+const day=(k=today())=>{loadU();return U.days[k]||(U.days[k]={questions:0,correct:0,cards:0,quizzes:0,seconds:0,missed:[]})};
+const saveU=()=>LSset(UKEY,JSON.stringify(U));
+let DB=null,dirty=false,writing=false,pendingSave=false,saveTimer=null,saveState="checking",saveErr="",savedAt=null;
+const track={
+  q(ok,x,kind){const d=day();d.questions++;if(ok)d.correct++;const md=d.md||(d.md={});const m=md[kind]||(md[kind]={q:0,c:0});m.q++;if(ok)m.c++;
+    if(!ok){const lab=x.src.replace(/^\d{4} P\d /,"");if(!d.missed.includes(lab)){d.missed.push(lab);if(d.missed.length>60)d.missed.shift()}}saveU();dirty=true;scheduleSave()},
+  round(){day().quizzes++;saveU();dirty=true}};
+const IDLE=90000,SESS_GAP=600000,STEP_MAX=120000,TABID=Date.now().toString(36)+Math.random().toString(36).slice(2,6),r1=x=>Math.round(x*10)/10;
+let lastAct=Date.now(),lastT=Date.now(),onScreen=document.visibilityState==="visible",sess=null,sessN=0;
+function accrue(){const now=Date.now(),from=lastT;lastT=now;if(!onScreen||now<=from||!SET.id)return;const step=now-from;if(step>STEP_MAX)return;
+  const act=Math.max(0,Math.min(now,lastAct+IDLE)-from)/1000,vis=step/1000;
+  if(!sess||from-sess.b>SESS_GAP)sess={id:TABID+"-"+(++sessN),a:from,b:now};else sess.b=now;
+  const d=day();d.seconds=r1((d.seconds||0)+act);d.vis=r1((d.vis||0)+vis);
+  const ss=d.sess||(d.sess=[]);let e=ss.find(x=>x.id===sess.id);if(!e){e={id:sess.id,a:sess.a,b:now,act:0,vis:0};ss.push(e);if(ss.length>40)ss.shift()}
+  e.b=now;e.act=r1(e.act+act);e.vis=r1(e.vis+vis);saveU();dirty=true}
+["pointerdown","keydown","scroll","input"].forEach(ev=>addEventListener(ev,()=>{accrue();lastAct=Date.now()},{passive:true,capture:true}));
+setInterval(accrue,5000);
+function saveNote(){const el=$("#saveNote");const t=savedAt?savedAt.toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}):"";el.className="savenote "+saveState;
+  el.textContent=saveState==="checking"?"":saveState==="local"?"进度只保存在这台设备上。":saveState==="saving"?`正在保存 ${LEARNER} 的进度……`:saveState==="saved"?`进度已保存（${LEARNER}，${t}）`:saveState==="ready"?`正在练习：${LEARNER}，进度会保存在网上。`:`保存失败（${saveErr}）。进度先留在这台设备上，15 秒后会自动重试。`}
+function scheduleSave(){if(!DB)return;clearTimeout(saveTimer);saveTimer=setTimeout(flush,1000)}
+const writeDay=(k,d)=>DB.doc("usage/"+k+"_"+DEV).set({date:k,device:DEV,chapter:CHNUM,questions:d.questions,correct:d.correct,cards:0,quizzes:d.quizzes,seconds:d.seconds,vis:d.vis||0,sess:(d.sess||[]).map(({a,b,act,vis})=>({a,b,act,vis})),ls:{},md:d.md||{},missed:(d.missed||[]).slice(-60),pp:{tab:TAB,set:SID},updatedAt:new Date().toISOString()});
+const unsentDays=()=>{loadU();const t=today(),lim=new Date(Date.now()-7*DAY).toISOString().slice(0,10);return Object.keys(U.days).filter(k=>k<t&&k>=lim&&!(U.synced&&U.synced[k]))};
+async function flush(){if(!DB)return;if(writing){pendingSave=true;return}if(!learnerDirty&&!dirty)return;
+  writing=true;pendingSave=false;saveState="saving";saveNote();const errs=[];
+  if(dirty){dirty=false;const k=today();try{await writeDay(k,day(k))}catch(e){dirty=true;errs.push("每天的记录："+((e&&(e.code||e.message))||"unknown"))}}
+  for(const k of unsentDays()){try{await writeDay(k,day(k));loadU();(U.synced||(U.synced={}))[k]=1;saveU()}catch(e){}}
+  if(learnerDirty){learnerDirty=false;loadL();
+    try{await DB.doc("learner/main").set({items:Object.entries(L.seen).map(([k,v])=>({k,n:v.n||0,o:v.ok||0,s:v.streak||0,t:v.last||0,d:v.d||0,g:v.g||0})),tricky:L.tricky,ans:L.ans,tab:TAB,set:SID,total:ITEMS.length,updatedAt:L.updatedAt||Date.now()})}
+    catch(e){learnerDirty=true;errs.push("题目进度："+((e&&(e.code||e.message))||"unknown"))}}
+  if(errs.length){saveState="error";saveErr=errs.join("；");setTimeout(flush,15000)}else{saveState="saved";savedAt=new Date();saveErr=""}
+  writing=false;saveNote();if(pendingSave)flush()}
+document.addEventListener("visibilitychange",()=>{accrue();onScreen=document.visibilityState==="visible";lastT=Date.now();if(onScreen)lastAct=Date.now();else flush()});
+addEventListener("pagehide",()=>{accrue();flush()});
+
+/* ---------- 开始 ---------- */
+function namePrompt(){$("#stage").innerHTML=`<b style="font-size:20px">谁在练习？</b><p style="margin:0">输入一次名字就好（和词语练习用同一个名字）。</p>
+  <form id="nf" class="row"><input type="text" id="nm" maxlength="30" placeholder="名字（用英文字母）" autocomplete="off" style="flex:1 1 200px"><button class="btn">开始</button></form>`;
+  $("#nf").onsubmit=e=>{e.preventDefault();const n=cleanName($("#nm").value);if(!n)return;LSset("vocab-learner",n);location.reload()}}
+header();
+if(!LEARNER){namePrompt();saveState="local"}
+else{start();if(SET.id){DB=supaDB(LEARNER,CHNUM);saveState="ready";
+  (async()=>{try{const s=await DB.doc("learner/main").get();const r=s.exists?s.data():null;
+    if(r&&Array.isArray(r.items)&&(r.updatedAt||0)>(L.updatedAt||0)){const seen={};r.items.forEach(it=>{if(it&&it.k)seen[it.k]={n:it.n,ok:it.o,streak:it.s,last:it.t,d:it.d||0,g:it.g||0}});
+      L={seen,tricky:r.tricky||[],ans:r.ans||{},updatedAt:r.updatedAt};LSset(LKEY,JSON.stringify(L));if(!Q||(Q.k===0&&!Q.done))start();else modes()}
+    else if(L.updatedAt)learnerDirty=true}catch(e){}
+    const dd=day();if(dd.questions||dd.seconds)dirty=true;if(unsentDays().length)dirty=true;flush()})()}}
+saveNote();
+}
+</script>
+</body>
+</html>

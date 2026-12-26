@@ -10,12 +10,12 @@
 :root{
   --paper:#F6F8FC; --surface:#FFFFFF; --ink:#18233A; --muted:#5B6782; --line:#D6DDEB;
   --blue:#2350C8; --blue-soft:#E3EAFB; --hl:#FFE066; --good:#1E8A4C; --bad:#C23B3B;
-  --l1:#2350C8; --l2:#D9731A; --l3:#1E8A4C; --l4:#7B4BC4; --l5:#0F8C9B; --l6:#C2416B; --l7:#8C7A12; --l8:#5E6B2E; --l9:#9A4F1F; --l0:#A9B3C7;
+  --l1:#2350C8; --l2:#D9731A; --l3:#1E8A4C; --l4:#7B4BC4; --l5:#0F8C9B; --l6:#C2416B; --l7:#8C7A12; --l8:#5E6B2E; --l9:#9A4F1F; --l0:#A9B3C7; --pp:#C2410C;
   --display:"Baloo 2","Noto Sans SC","PingFang SC",system-ui,sans-serif; --body:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root{--paper:#0F1626;--surface:#172238;--ink:#E8EDF7;--muted:#9AA6C0;--line:#2B3954;--blue:#7FA2FF;--blue-soft:#1F2D4D;--hl:#8A6F00;--good:#5BD08A;--bad:#FF8A80;
-  --l1:#7FA2FF;--l2:#F2A25C;--l3:#5BD08A;--l4:#B694F0;--l5:#4FC7D4;--l6:#F07FA2;--l7:#D2BE4E;--l8:#A9BC6B;--l9:#E08A5A;--l0:#5A6784;color-scheme:dark}}
+  --l1:#7FA2FF;--l2:#F2A25C;--l3:#5BD08A;--l4:#B694F0;--l5:#4FC7D4;--l6:#F07FA2;--l7:#D2BE4E;--l8:#A9BC6B;--l9:#E08A5A;--l0:#5A6784;--pp:#FB923C;color-scheme:dark}}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -94,13 +94,15 @@ details.day[open] .chev{transform:rotate(90deg)}
 .note.err{color:var(--bad)}
 .empty{color:var(--muted);text-align:center;padding:24px 8px}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.ppans,.ppflags{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:8px;font-size:15px}
+.ppflags button{font:inherit;font-size:13px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:2px 8px;cursor:pointer}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <h1>华文练习<mark>看板</mark></h1>
-    <p class="sub">欢乐伙伴 5A / 6A 词语练习 · 给家长看的每日记录 · <a href="index.html">回到练习首页</a></p>
+    <p class="sub">词语、关联词和试卷练习 · 给家长看的每日记录 · <a href="index.html">回到练习首页</a></p>
   </header>
   <div class="bar-top">
     <label>孩子：<select id="who"></select></label>
@@ -124,6 +126,11 @@ const BOOKS={401:{name:"4A",lessons:[{n:1,t:"一起看电视",total:105},{n:2,t:
   601:{name:"6A",lessons:[
   {n:1,t:"加油！加油！",total:76},{n:2,t:"祖孙情",total:73},{n:3,t:"美食小侦探",total:70},
   {n:4,t:"宝贵的礼物",total:66},{n:5,t:"小故事，大道理",total:80},{n:6,t:"精彩三国",total:86},{n:7,t:"世界走透透",total:76}]}};
+// 试卷练习（papers.html）：章节号 → [标签, 组, 名字]。和 HMTP6A-src/papers/build.py 的 SETS 一致。标记的题在 699。
+const PP={631:["CL","M1","P6 Prelim（一）"],632:["CL","M2","P6 Prelim（二）"],633:["CL","M3","P5 卷子"],641:["CL","S1","词语意思和用法"],642:["CL","S2","同音错别字"],643:["CL","S3","开放题"],644:["CL","S4","实用文"],
+  661:["HCL","M1","P6 Prelim"],662:["HCL","M2","P5 卷子"],671:["HCL","S1","字词改正"],672:["HCL","S2","开放题"],673:["HCL","S3","综合填空"]};
+const PP_TAB={CL:"普通华文",HCL:"高级华文"},FLAG_CH=699;
+const isPP=ch=>!!PP[ch];
 const CNUM=n=>{const d="一二三四五六七八九";return n<10?d[n-1]:n===10?"十":n<20?"十"+d[n-11]:String(n)};
 const VIEW_KEY="p6cn-dash-view";
 // md = {learn:{n,unk}, quiz:{q,c}, poly:{q,c}, zb:{q,c}}
@@ -155,9 +162,9 @@ function lessonInfo(id){const [ch,n]=id.split("-").map(Number);const b=BOOKS[ch]
   return {ch,n,title:l&&!b.gl?l.t:"",total:l?l.total:0,label:b&&b.gl?b.name+" · "+(l?l.t:n):(multiBook()||!b?(b?b.name:ch)+" ":"")+"第"+CNUM(n)+"课"}}
 const lessonColor=id=>{const n=+id.split("-")[1];return n>=1?`var(--l${(n-1)%9+1})`:"var(--l0)"};
 
-let ROWS=[], KIDS=[], DAYS=new Map(), PROG=null, sel="", range=14, lsBook=0, lsOpen=true;
-try{const v=JSON.parse(localStorage.getItem(VIEW_KEY)||"{}");sel=v.who||"";range=[7,14,30].includes(v.range)?v.range:14;lsBook=BOOKS[v.lsBook]?+v.lsBook:0;lsOpen=v.lsOpen!==false}catch(e){}
-function saveView(){try{localStorage.setItem(VIEW_KEY,JSON.stringify({who:sel,range,lsBook,lsOpen}))}catch(e){}}
+let ROWS=[], KIDS=[], DAYS=new Map(), PROG=null, PPROG={}, FLAGS=[], sel="", range=14, lsBook=0, lsOpen=true, ppTab="CL";
+try{const v=JSON.parse(localStorage.getItem(VIEW_KEY)||"{}");sel=v.who||"";range=[7,14,30].includes(v.range)?v.range:14;lsBook=BOOKS[v.lsBook]?+v.lsBook:0;lsOpen=v.lsOpen!==false;if(PP_TAB[v.ppTab])ppTab=v.ppTab}catch(e){}
+function saveView(){try{localStorage.setItem(VIEW_KEY,JSON.stringify({who:sel,range,lsBook,lsOpen,ppTab}))}catch(e){}}
 
 async function fetchAll(){
   const rows=[];
@@ -197,13 +204,19 @@ function buildDays(){
       const L=D.ls[id]||(D.ls[id]={s:0,v:null,q:0,c:0,cards:0});if(v.md)L.md=addMd(L.md,v.md);L.s+=num(v.s);L.q+=num(v.q);L.c+=num(v.c);L.cards+=num(v.cards);if(v.v!=null&&num(v.v)>0)L.v=(L.v||0)+num(v.v);else if(num(v.s)>0)L.vGap=true})}
     if(d.md&&typeof d.md==="object"&&Object.keys(d.md).length)D.md=addMd(D.md,d.md);else if(num(d.questions)>0||num(d.cards)>0)D.mdGap=true;
     if(d.tabs&&typeof d.tabs==="object"){D.tabs=D.tabs||{};Object.entries(d.tabs).forEach(([k,v])=>D.tabs[k]=(D.tabs[k]||0)+num(v))}
+    if(isPP(r.chapter)){const P=D.pp||(D.pp={s:0,q:0,c:0,sets:{}});P.s+=num(d.seconds);P.q+=num(d.questions);P.c+=num(d.correct);
+      const S=P.sets[r.chapter]||(P.sets[r.chapter]={s:0,q:0,c:0});S.s+=num(d.seconds);S.q+=num(d.questions);S.c+=num(d.correct)}
     (d.missed||[]).forEach(w=>D.missed.add(String(w)));
     if(Array.isArray(d.sess)&&d.sess.length){D.hasSess=true;d.sess.forEach(s=>{if(s&&s.a)D.sess.push({a:num(s.a),b:num(s.b)||num(s.a),act:num(s.act),vis:num(s.vis)})})}
   });
   // Learner rows: latest updated_at across all spellings (and chapters, one per chapter).
   const latest={};
-  ROWS.forEach(r=>{if(r.kind!=="learner"||String(r.learner||"").trim().toLowerCase()!==sel||!r.data)return;
-    const at=r.updated_at||r.data.updatedAt||"";if(!latest[r.chapter]||at>latest[r.chapter].at)latest[r.chapter]={data:r.data,at}});
+  PPROG={};FLAGS=[];
+  ROWS.forEach(r=>{if(r.kind!=="learner"||!r.data)return;
+    if(r.chapter===FLAG_CH){if(String(r.key).startsWith("flag-"))FLAGS.push(r);return}
+    if(String(r.learner||"").trim().toLowerCase()!==sel)return;
+    const at=r.updated_at||r.data.updatedAt||"";
+    if(isPP(r.chapter)){if(!PPROG[r.chapter]||at>PPROG[r.chapter].at)PPROG[r.chapter]={data:r.data,at};return}if(!latest[r.chapter]||at>latest[r.chapter].at)latest[r.chapter]={data:r.data,at}});
   PROG=latest;
 }
 const practiced=D=>D&&(D.seconds>0||D.questions>0);
@@ -243,17 +256,19 @@ function render(){
   for(let v=0;v<=top;v+=step){const y=H-B-(v/top)*(H-B-10);svg+=`<line x1="${L}" x2="${W-4}" y1="${y}" y2="${y}"/><text x="${L-6}" y="${y+4}" text-anchor="end">${v}</text>`}
   dates.forEach((x,i)=>{const D=DAYS.get(x),cx=L+cw*i+cw/2;let y=H-B;
     if(D){let segs=order.filter(id=>D.ls[id]&&D.ls[id].s>0).map(id=>[id,D.ls[id].s]);
+      if(D.pp&&D.pp.s>0)segs.push(["pp",D.pp.s]);
       const rest=D.seconds-segs.reduce((a,s)=>a+s[1],0);if(rest>0.5)segs.push(["0",rest]);
-      const tip=`${dayLabel(x)}：${fmt(D.seconds)}`+segs.map(([id,s])=>`\n${id==="0"?"未分课":lessonInfo(id).label}：${fmt(s)}`).join("");
+      const tip=`${dayLabel(x)}：${fmt(D.seconds)}`+segs.map(([id,s])=>`\n${id==="0"?"未分课":id==="pp"?"试卷练习":lessonInfo(id).label}：${fmt(s)}`).join("");
       svg+=`<g><title>${esc(tip)}</title>`;
-      segs.forEach(([id,s],k)=>{const hh=(s/60/top)*(H-B-10);y-=hh;svg+=`<rect x="${cx-bw/2}" y="${y}" width="${bw}" height="${Math.max(0,hh-(k<segs.length-1?1:0))}" rx="${k===segs.length-1?3:0}" fill="${id==="0"?"var(--l0)":lessonColor(id)}"/>`});
+      segs.forEach(([id,s],k)=>{const hh=(s/60/top)*(H-B-10);y-=hh;svg+=`<rect x="${cx-bw/2}" y="${y}" width="${bw}" height="${Math.max(0,hh-(k<segs.length-1?1:0))}" rx="${k===segs.length-1?3:0}" fill="${id==="0"?"var(--l0)":id==="pp"?"var(--pp)":lessonColor(id)}"/>`});
       svg+=`<rect x="${cx-cw/2}" y="10" width="${cw}" height="${H-B-10}" fill="transparent"/></g>`}
     const every=Math.max(1,Math.ceil(28/cw));
     if((dates.length-1-i)%every===0){const d=+x.slice(8);svg+=`<text x="${cx}" y="${H-8}" text-anchor="middle"${x===today?' style="font-weight:700"':""}>${x===today?"今天":d}</text>`}});
   svg+=`</svg>`;
   const used=order.filter(id=>inRange.some(D=>D.ls[id]&&D.ls[id].s>0));
-  const hasRest=inRange.some(D=>D.seconds-Object.values(D.ls).reduce((a,v)=>a+v.s,0)>0.5);
-  h+=`<section class="panel"><h2>每日练习时间（分钟）</h2>${svg}<div class="legend">${used.map(id=>{const I=lessonInfo(id);return `<span><i style="background:${lessonColor(id)}"></i>${I.label}${I.title?" "+esc(I.title):""}</span>`}).join("")}${hasRest?`<span><i style="background:var(--l0)"></i>未分课（11-03 晚以前的练习）</span>`:""}${!used.length&&!hasRest?"<span>这段时间还没有练习</span>":""}</div></section>`;
+  const hasRest=inRange.some(D=>D.seconds-Object.values(D.ls).reduce((a,v)=>a+v.s,0)-(D.pp?D.pp.s:0)>0.5);
+  const hasPP=inRange.some(D=>D.pp&&D.pp.s>0);
+  h+=`<section class="panel"><h2>每日练习时间（分钟）</h2>${svg}<div class="legend">${used.map(id=>{const I=lessonInfo(id);return `<span><i style="background:${lessonColor(id)}"></i>${I.label}${I.title?" "+esc(I.title):""}</span>`}).join("")}${hasPP?`<span><i style="background:var(--pp)"></i>试卷练习</span>`:""}${hasRest?`<span><i style="background:var(--l0)"></i>未分课（11-03 晚以前的练习）</span>`:""}${!used.length&&!hasRest&&!hasPP?"<span>这段时间还没有练习</span>":""}</div></section>`;
 
   // Per-lesson summary for the range + mastery from the latest learner row.
   const prog={};Object.entries(PROG||{}).forEach(([ch,p])=>{(p.data.items||[]).forEach(it=>{const k=Array.isArray(it)?it[0]:it&&it.k;const n=lessonOfKey(k);if(!n)return;const id=ch+"-"+n;(prog[id]=prog[id]||{seen:0,tricky:0}).seen++});
@@ -283,6 +298,7 @@ function render(){
     <p class="note" style="margin-top:8px">练过 = 词义、多音字、字辨里做过的题（闪卡不算）。易错 = 答错、闪卡点“还不熟”或在词语表点 ☆ 的题，连续答对 2 次后移出——所以可能出现“练过 0 · 易错 2”。按课的时间从 11 月 3 日晚开始记录，“在屏幕上”从 11 月 5 日开始。</p>`;
   h+=`</details>`;
 
+  h+=ppHTML(inRange);
   // Daily detail, newest first.
   const shown=[...dates].reverse().filter(x=>DAYS.get(x));
   h+=`<section><h2>每日明细</h2>`+(shown.length?`<div class="days">${shown.map((x,i)=>dayHTML(DAYS.get(x),i===0)).join("")}</div>`:`<div class="panel empty">最近 ${range} 天没有练习记录。</div>`)+`</section>`;
@@ -290,7 +306,7 @@ function render(){
 }
 
 function dayHTML(D,open){
-  const lsSum=Object.values(D.ls).reduce((a,v)=>a+v.s,0),rest=D.seconds-lsSum;
+  const lsSum=Object.values(D.ls).reduce((a,v)=>a+v.s,0)+(D.pp?D.pp.s:0),rest=D.seconds-lsSum;
   let b="";
   // Sessions
   if(D.hasSess&&D.sess.length){b+=`<div><h3>练习时间段</h3><ul class="sess">${mergeSess(D.sess).map(s=>`<li>${hm(s.a)}–${hm(s.b)} · ${fmt(s.act)}练习 / ${fmt(s.vis)}在屏幕上</li>`).join("")}</ul></div>`}
@@ -300,6 +316,7 @@ function dayHTML(D,open){
   const rows=ids.map(id=>{const v=D.ls[id],I=lessonInfo(id);
     return `<tr><td><div class="lname"><span class="dot" style="background:${lessonColor(id)}"></span><span>${I.label}${I.title?` <span class="small">${esc(I.title)}</span>`:""}</span></div></td>
       <td data-l="练习时间">${fmt(v.s)}${v.v!=null&&!v.vGap?sm("在屏幕上 "+fmt(v.v)):""}</td>${modeTds(v)}</tr>`});
+  if(D.pp&&(D.pp.s>0||D.pp.q>0))rows.push(`<tr><td><div class="lname"><span class="dot" style="background:var(--pp)"></span><span>试卷练习 <span class="small">${Object.keys(D.pp.sets).map(ch=>PP[ch]?PP_TAB[PP[ch][0]].slice(0,2)+" "+PP[ch][1]:ch).join("、")}</span></span></div></td><td data-l="练习时间">${fmt(D.pp.s)}</td><td data-l="闪卡">–</td><td data-l="词义">–</td><td data-l="多音字">–</td><td data-l="字辨">–</td><td data-l="题目合计">${D.pp.q?D.pp.q+" 题"+sm(pct(D.pp.c,D.pp.q)):"–"}</td></tr>`);
   if(rest>=60)rows.push(`<tr><td><div class="lname"><span class="dot" style="background:var(--l0)"></span><span>未分课 <span class="small">${D.hasLs?"数据不全":"11-03 晚以前没有按课记录"}</span></span></div></td><td data-l="练习时间">${fmt(rest)}</td>${D.hasLs?'<td data-l="闪卡">–</td><td data-l="词义">–</td><td data-l="多音字">–</td><td data-l="字辨">–</td><td data-l="题目合计">–</td>':modeTds({q:D.questions,c:D.correct,cards:D.cards})}</tr>`);
   const noMd=D.mdGap||ids.some(id=>D.ls[id].q>0&&!D.ls[id].md)||(rest>=60&&!D.hasLs&&D.questions>0);
   if(rows.length)b+=`<div><h3>按课</h3><div class="tbl-wrap"><table class="lt"><thead><tr><th>课文</th><th>练习时间</th>${MODE_TH}</tr></thead><tbody>${rows.join("")}</tbody></table></div>${noMd?`<p class="note">词义、多音字、字辨分开的题数从 11 月 7 日起记录；更早的练习（或另一台设备还在用旧页面时的练习）只算在“题目合计”里。</p>`:""}</div>`;
@@ -311,6 +328,39 @@ function dayHTML(D,open){
     <div class="dbody">${b}</div></details>`;
 }
 
+// 试卷练习版块：两个标签；每组的时间（所选时间段）、题数、做过、错题、待复习；最近打字的答案；被标记的题。
+function ppHTML(inRange){
+  const chs=Object.keys(PP).map(Number);
+  const has=chs.some(ch=>PPROG[ch]||inRange.some(D=>D.pp&&D.pp.sets[ch]))||FLAGS.length;
+  if(!has)return "";
+  const tabBtns=Object.entries(PP_TAB).map(([t,n])=>`<button type="button" data-pt="${t}" aria-pressed="${t===ppTab}">${n}</button>`).join("");
+  const now=Date.now();
+  const rows=chs.filter(ch=>PP[ch][0]===ppTab).map(ch=>{const [t,id,name]=PP[ch];const tot={s:0,q:0,c:0};
+    inRange.forEach(D=>{const S=D.pp&&D.pp.sets[ch];if(S){tot.s+=S.s;tot.q+=S.q;tot.c+=S.c}});
+    const p=PPROG[ch]&&PPROG[ch].data||{};const items=p.items||[];const total=p.total||0;
+    const due=items.filter(it=>it&&it.d&&it.d<=now&&!(p.tricky||[]).includes(it.k)).length;
+    return `<tr><td><b>${id}</b> ${esc(name)}</td><td data-l="练习时间">${tot.s?fmt(tot.s):"–"}</td><td data-l="题数">${tot.q?tot.q+" 题"+sm(pct(tot.c,tot.q)):"–"}</td>
+      <td data-l="做过">${items.length}${total?"/"+total:""}</td><td data-l="错题">${(p.tricky||[]).length||"–"}</td><td data-l="今天要复习">${due||"–"}</td></tr>`}).join("");
+  const ans=[];chs.filter(ch=>PP[ch][0]===ppTab).forEach(ch=>{const p=PPROG[ch]&&PPROG[ch].data;if(!p||!p.ans)return;
+    Object.entries(p.ans).forEach(([k,list])=>(list||[]).forEach(a=>ans.push({ch,k,...a})))});
+  ans.sort((a,b)=>b.t-a.t);
+  const fl=FLAGS.filter(r=>r.data&&(r.data.tab||"CL")===ppTab).sort((a,b)=>String(b.data.at).localeCompare(String(a.data.at)));
+  const st={open:"未处理",ok:"答案没错",fix:"需要修改",fixed:"已修好"};
+  return `<section class="panel"><h2>试卷练习（练习时间、题数为最近 ${range} 天；做过、错题为目前累计）</h2>
+    <div class="lsbar"><span class="seg" id="pptab" role="group" aria-label="普通华文 / 高级华文">${tabBtns}</span></div>
+    <div class="tbl-wrap"><table class="lt"><thead><tr><th>组</th><th>练习时间</th><th>题数</th><th>做过</th><th>错题</th><th>今天要复习</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <h3 style="margin:14px 0 6px;font-size:16px">最近打字写的答案（开放题）</h3>
+    ${ans.length?`<ul class="ppans">${ans.slice(0,10).map(a=>`<li><span class="small">${PP[a.ch][1]} · ${esc(a.k)} · ${new Date(a.t).toLocaleDateString("zh-CN",{month:"numeric",day:"numeric"})} · 自评 ${a.s}/${a.m} 分</span><br>${esc(a.a)}</li>`).join("")}</ul>`:`<p class="note">还没有。</p>`}
+    <h3 style="margin:14px 0 6px;font-size:16px">被标记的题${fl.length?`（${fl.filter(r=>(r.data.status||"open")==="open").length} 道未处理）`:""}</h3>
+    ${fl.length?`<ul class="ppflags">${fl.map(r=>{const d=r.data;return `<li data-key="${esc(r.key)}" data-learner="${esc(r.learner)}"><b>${esc(d.src||d.id)}</b> <span class="small">（${esc(d.set||"")} · ${esc(d.learner||r.learner)} · ${esc(String(d.at||"").slice(5,10))}）</span><br>${esc(d.reason||"")}${d.note?"：“"+esc(d.note)+"”":""}
+      <br><span class="small">状态：<b>${st[d.status||"open"]||esc(d.status)}</b></span> <button type="button" data-fs="ok">答案没错</button> <button type="button" data-fs="fix">需要修改</button> <button type="button" data-fs="fixed">已修好</button></li>`}).join("")}</ul>`:`<p class="note">没有被标记的题。孩子在题目下面点“这题有问题？”就会出现在这里。</p>`}
+  </section>`;
+}
+async function setFlag(li,status){const r=FLAGS.find(x=>x.key===li.dataset.key&&x.learner===li.dataset.learner);if(!r)return;
+  const data={...r.data,status,handledAt:new Date().toISOString()};
+  try{const res=await fetch(SUPA.url+"/rest/v1/hmt_progress?on_conflict=learner,chapter,kind,key",{method:"POST",headers:{apikey:SUPA.key,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({learner:r.learner,chapter:FLAG_CH,kind:"learner",key:r.key,data,updated_at:new Date().toISOString()})});
+    if(!res.ok)throw new Error("error "+res.status);r.data=data;render()}catch(e){alertNote("没有保存（"+e.message+"）。请检查网络后再试。")}}
+function alertNote(t){$("#note").className="note err";$("#note").textContent=t}
 function fillWho(){
   if(!KIDS.find(k=>k.key===sel)){let me="";try{me=(localStorage.getItem("vocab-learner")||"").trim().toLowerCase()}catch(e){}
     sel=(KIDS.find(k=>k.key===me)||KIDS.find(k=>k.key!=="tester")||KIDS[0]||{key:""}).key}
@@ -329,6 +379,8 @@ $("#who").onchange=e=>{sel=e.target.value;saveView();buildDays();render()};
 $("#range").onclick=e=>{const b=e.target.closest("button");if(!b)return;range=+b.dataset.d;saveView();syncRange();render()};
 $("#reload").onclick=load;
 $("#out").addEventListener("click",e=>{const b=e.target.closest("#lsbook button");if(!b)return;lsBook=+b.dataset.ch;saveView();render()});
+$("#out").addEventListener("click",e=>{const b=e.target.closest("#pptab button");if(b){ppTab=b.dataset.pt;saveView();render();return}
+  const f=e.target.closest(".ppflags button[data-fs]");if(f)setFlag(f.closest("li"),f.dataset.fs)});
 $("#out").addEventListener("toggle",e=>{if(e.target.id==="lssec"){lsOpen=e.target.open;saveView()}},true);
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(KIDS.length)render()},200)});
 syncRange();load();

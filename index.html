@@ -74,7 +74,10 @@ const PRACTICES=[
     {box:"5B",name:"欢乐伙伴 5B",desc:"第十至十七课 · 闪卡、词义、多音字、字辨",href:"practice.html?b=5B"},
     {box:"6A",name:"欢乐伙伴 6A",desc:"第一至七课 · 闪卡、词义、多音字、字辨",href:"practice.html?b=6A"}]},
   {cat:"语文知识",items:[
-    {box:"关联",name:"关联词",desc:"第一批 50 个 · 闪卡、做题",href:"practice.html?b=GL"}]}];
+    {box:"关联",name:"关联词",desc:"第一批 50 个 · 闪卡、做题",href:"practice.html?b=GL"}]},
+  {cat:"试卷练习",items:[
+    {box:"普通",name:"普通华文",desc:"我的错题 M1–M3 · 专项练习 S1–S4",href:"papers.html?t=CL"},
+    {box:"高级",name:"高级华文",desc:"我的错题 M1–M2 · 专项练习 S1–S3",href:"papers.html?t=HCL"}]}];
 {const q=new URLSearchParams(location.search).get("b");if(q&&PRACTICES.some(c=>c.items.some(i=>i.href.endsWith("?b="+q))))location.replace("practice.html?b="+encodeURIComponent(q)+location.hash)}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
