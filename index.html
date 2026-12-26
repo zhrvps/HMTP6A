@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script src="login.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>华文练习</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Noto+Sans+SC:wght@400;700;900&display=swap">
@@ -61,7 +62,7 @@ input{flex:1 1 200px;background:var(--surface);color:var(--ink);border:2px solid
   </header>
   <div id="who" class="who"></div>
   <div id="main"></div>
-  <p class="note"><a href="dashboard.html" style="color:var(--blue)">家长看板：练习时间和进度 →</a></p>
+  <p class="note" id="dash" hidden><a href="dashboard.html" style="color:var(--blue)">家长看板：练习时间和进度 →</a></p>
 </div>
 <script>
 /* 练习清单：以后加新练习，在这里加一行（章节号、看板里的名字在 dashboard.html 的 BOOKS 里另外登记）。
@@ -81,17 +82,12 @@ const PRACTICES=[
 {const q=new URLSearchParams(location.search).get("b");if(q&&PRACTICES.some(c=>c.items.some(i=>i.href.endsWith("?b="+q))))location.replace("practice.html?b="+encodeURIComponent(q)+location.hash)}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const cleanName=s=>String(s||"").trim().replace(/[^A-Za-z0-9 _-]/g,"").slice(0,30);
-let LEARNER="";try{LEARNER=localStorage.getItem("vocab-learner")||""}catch(e){}
+const FAM=window.FAMILY||{};const LEARNER=FAM.name||"";   // 登录的 Gmail 决定名字（login.js）
 function start(){
-  if(!LEARNER){
-    $("#who").textContent="";
-    $("#main").innerHTML=`<div class="card"><b style="font:700 22px/1.3 var(--body)">谁在练习？</b><p style="margin:0">输入一次名字就好。进度会用这个名字保存在网上，换一台设备也能接着练。</p><form id="f"><input id="nm" maxlength="30" placeholder="名字（用英文字母）" autocomplete="off"><button class="btn">开始</button></form><span class="note">请用英文字母或拼音输入，每次、每台设备都用同一个名字（和英文练习网站一样）。</span></div>`;
-    $("#f").onsubmit=e=>{e.preventDefault();const n=cleanName($("#nm").value);if(!n)return;try{localStorage.setItem("vocab-learner",n)}catch(x){}LEARNER=n;start()};
-    $("#nm").focus();return;
-  }
-  $("#who").innerHTML=`正在练习：<b>${esc(LEARNER)}</b> · <button id="chg">换名字</button>`;
-  $("#chg").onclick=()=>{try{localStorage.removeItem("vocab-learner")}catch(e){}LEARNER="";start()};
+  if(!LEARNER)return;   // 没登录：login.js 只显示登录页
+  $("#who").innerHTML=`正在练习：<b>${esc(LEARNER)}</b> · <button id="chg">换账号</button>`;
+  $("#chg").onclick=()=>FAM.signOut();
+  $("#dash").hidden=!FAM.parent;   // 看板链接只给家长
   $("#main").innerHTML=PRACTICES.map(c=>`<section class="cat"><h2>${esc(c.cat)}</h2><div class="grid">${c.items.map(i=>
     `<a class="tile" href="${esc(i.href)}"><span class="num"${i.box.length>2?' style="font-size:18px"':""}>${esc(i.box)}</span><span><span class="name">${esc(i.name)}</span><span class="meta">${esc(i.desc)}</span></span></a>`).join("")}</div></section>`).join("");
 }

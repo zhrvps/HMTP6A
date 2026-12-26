@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script src="login.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>试卷练习</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700;900&display=swap">
@@ -109,14 +110,14 @@ document.title=`试卷练习 · ${TABS[TAB].name}${SET.id?" · "+SET.id:""}`;
 
 /* ---------- Supabase（和词语练习同一张表 hmt_progress） ---------- */
 const SUPA={url:"https://yezqrwjtwwhnuawmjeod.supabase.co",key:"sb_publishable_HTl05cHUNd1LJ_-ai8GaAw_oXjk-NCT"};
-let LEARNER=LSget("vocab-learner")||"";
-const cleanName=s=>String(s||"").trim().replace(/[^A-Za-z0-9 _-]/g,"").slice(0,30);
+const FAM=window.FAMILY||{};const LEARNER=FAM.name||"";   // 登录的 Gmail 决定名字（login.js）
+const sfetch=(u,o)=>FAM.fetch?FAM.fetch(u,o):fetch(u,o);   // 每个请求都带登录
 function supaDB(learner,ch){
   const H={"apikey":SUPA.key,"Content-Type":"application/json"};const base=SUPA.url+"/rest/v1/hmt_progress";
   const fail=async r=>{let m="";try{const j=await r.json();m=[j.message,j.details,j.hint].filter(Boolean).join(" ")}catch(e){}return {code:"error "+r.status+(m?"："+m:""),message:m}};
   return {doc(p,c=ch){const i=p.indexOf("/"),kind=p.slice(0,i),key=p.slice(i+1);return {
-    async set(data){const r=await fetch(base+"?on_conflict=learner,chapter,kind,key",{method:"POST",headers:{...H,"Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({learner,chapter:c,kind,key,data,updated_at:new Date().toISOString()})});if(!r.ok)throw await fail(r)},
-    async get(){const r=await fetch(base+`?learner=eq.${encodeURIComponent(learner)}&chapter=eq.${c}&kind=eq.${kind}&key=eq.${encodeURIComponent(key)}&select=data`,{headers:H});if(!r.ok)throw await fail(r);const j=await r.json();return {exists:j.length>0,data:()=>j[0]&&j[0].data}}}}};
+    async set(data){const r=await sfetch(base+"?on_conflict=learner,chapter,kind,key",{method:"POST",headers:{...H,"Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({learner,chapter:c,kind,key,data,updated_at:new Date().toISOString()})});if(!r.ok)throw await fail(r)},
+    async get(){const r=await sfetch(base+`?learner=eq.${encodeURIComponent(learner)}&chapter=eq.${c}&kind=eq.${kind}&key=eq.${encodeURIComponent(key)}&select=data`,{headers:H});if(!r.ok)throw await fail(r);const j=await r.json();return {exists:j.length>0,data:()=>j[0]&&j[0].data}}}}};
 }
 
 /* ---------- 进度：题目、错题、间隔复习 ---------- */
@@ -156,8 +157,8 @@ function buildRound(){const all=pool();const trk=all.filter(x=>isTricky(x.id)).s
 
 /* ---------- 页面头部 ---------- */
 function header(){
-  $("#who").innerHTML=LEARNER?`正在练习：<b>${esc(LEARNER)}</b> · <button id="chg">换名字</button>`:"";
-  if(LEARNER)$("#chg").onclick=()=>{try{localStorage.removeItem("vocab-learner")}catch(e){}location.reload()};
+  $("#who").innerHTML=LEARNER?`正在练习：<b>${esc(LEARNER)}</b> · <button id="chg">换账号</button>`:"";
+  if(LEARNER)$("#chg").onclick=()=>FAM.signOut();
   $("#tabs").innerHTML=Object.entries(TABS).map(([t,o])=>`<a href="?t=${t}" ${t===TAB?'aria-current="page"':""}>${o.name}</a>`).join("");
   const M=SETS.filter(s=>s.id[0]==="M"),S=SETS.filter(s=>s.id[0]==="S");
   const chip=s=>`<a href="?t=${TAB}&s=${s.id}" ${s.id===SID?'aria-current="page"':""} title="${esc(s.name)}">${s.id} ${esc(s.short||s.name)}</a>`;
@@ -254,7 +255,7 @@ const track={
   round(){day().quizzes++;saveU();dirty=true}};
 const IDLE=90000,SESS_GAP=600000,STEP_MAX=120000,TABID=Date.now().toString(36)+Math.random().toString(36).slice(2,6),r1=x=>Math.round(x*10)/10;
 let lastAct=Date.now(),lastT=Date.now(),onScreen=document.visibilityState==="visible",sess=null,sessN=0;
-function accrue(){const now=Date.now(),from=lastT;lastT=now;if(!onScreen||now<=from||!SET.id)return;const step=now-from;if(step>STEP_MAX)return;
+function accrue(){const now=Date.now(),from=lastT;lastT=now;if(!onScreen||now<=from||!SET.id||!LEARNER)return;const step=now-from;if(step>STEP_MAX)return;
   const act=Math.max(0,Math.min(now,lastAct+IDLE)-from)/1000,vis=step/1000;
   if(!sess||from-sess.b>SESS_GAP)sess={id:TABID+"-"+(++sessN),a:from,b:now};else sess.b=now;
   const d=day();d.seconds=r1((d.seconds||0)+act);d.vis=r1((d.vis||0)+vis);
@@ -280,12 +281,8 @@ document.addEventListener("visibilitychange",()=>{accrue();onScreen=document.vis
 addEventListener("pagehide",()=>{accrue();flush()});
 
 /* ---------- 开始 ---------- */
-function namePrompt(){$("#stage").innerHTML=`<b style="font-size:20px">谁在练习？</b><p style="margin:0">输入一次名字就好（和词语练习用同一个名字）。</p>
-  <form id="nf" class="row"><input type="text" id="nm" maxlength="30" placeholder="名字（用英文字母）" autocomplete="off" style="flex:1 1 200px"><button class="btn">开始</button></form>`;
-  $("#nf").onsubmit=e=>{e.preventDefault();const n=cleanName($("#nm").value);if(!n)return;LSset("vocab-learner",n);location.reload()}}
-header();
-if(!LEARNER){namePrompt();saveState="local"}
-else{start();if(SET.id){DB=supaDB(LEARNER,CHNUM);saveState="ready";
+if(LEARNER){header();   // 没登录：login.js 只显示登录页，这里什么都不做（不读写记录）
+start();if(SET.id){DB=supaDB(LEARNER,CHNUM);saveState="ready";
   (async()=>{try{const s=await DB.doc("learner/main").get();const r=s.exists?s.data():null;
     if(r&&Array.isArray(r.items)&&(r.updatedAt||0)>(L.updatedAt||0)){const seen={};r.items.forEach(it=>{if(it&&it.k)seen[it.k]={n:it.n,ok:it.o,streak:it.s,last:it.t,d:it.d||0,g:it.g||0}});
       L={seen,tricky:r.tricky||[],ans:r.ans||{},updatedAt:r.updatedAt};LSset(LKEY,JSON.stringify(L));if(!Q||(Q.k===0&&!Q.done))start();else modes()}

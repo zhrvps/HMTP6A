@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script src="login.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>华文练习看板</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Noto+Sans+SC:wght@400;700;900&display=swap">
@@ -169,7 +170,7 @@ function saveView(){try{localStorage.setItem(VIEW_KEY,JSON.stringify({who:sel,ra
 async function fetchAll(){
   const rows=[];
   for(let off=0;;off+=1000){
-    const r=await fetch(`${SUPA.url}/rest/v1/hmt_progress?select=learner,chapter,kind,key,data,updated_at`
+    const r=await FAMILY.fetch(`${SUPA.url}/rest/v1/hmt_progress?select=learner,chapter,kind,key,data,updated_at`
       +`&chapter=gte.400&chapter=lt.700&order=learner,chapter,kind,key&offset=${off}&limit=1000`,{headers:{apikey:SUPA.key}});
     if(!r.ok){let m="";try{const j=await r.json();m=j.message||""}catch(e){}throw new Error("error "+r.status+(m?"："+m:""))}
     const page=await r.json();rows.push(...page);
@@ -358,12 +359,12 @@ function ppHTML(inRange){
 }
 async function setFlag(li,status){const r=FLAGS.find(x=>x.key===li.dataset.key&&x.learner===li.dataset.learner);if(!r)return;
   const data={...r.data,status,handledAt:new Date().toISOString()};
-  try{const res=await fetch(SUPA.url+"/rest/v1/hmt_progress?on_conflict=learner,chapter,kind,key",{method:"POST",headers:{apikey:SUPA.key,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({learner:r.learner,chapter:FLAG_CH,kind:"learner",key:r.key,data,updated_at:new Date().toISOString()})});
+  try{const res=await FAMILY.fetch(SUPA.url+"/rest/v1/hmt_progress?on_conflict=learner,chapter,kind,key",{method:"POST",headers:{apikey:SUPA.key,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({learner:r.learner,chapter:FLAG_CH,kind:"learner",key:r.key,data,updated_at:new Date().toISOString()})});
     if(!res.ok)throw new Error("error "+res.status);r.data=data;render()}catch(e){alertNote("没有保存（"+e.message+"）。请检查网络后再试。")}}
 function alertNote(t){$("#note").className="note err";$("#note").textContent=t}
 function fillWho(){
-  if(!KIDS.find(k=>k.key===sel)){let me="";try{me=(localStorage.getItem("vocab-learner")||"").trim().toLowerCase()}catch(e){}
-    sel=(KIDS.find(k=>k.key===me)||KIDS.find(k=>k.key!=="tester")||KIDS[0]||{key:""}).key}
+  // 第一次打开默认显示孩子（Pineapple），不是 tester
+  if(!KIDS.find(k=>k.key===sel))sel=(KIDS.find(k=>k.key==="pineapple")||KIDS.find(k=>k.key!=="tester")||KIDS[0]||{key:""}).key;
   $("#who").innerHTML=KIDS.map(k=>`<option value="${esc(k.key)}"${k.key===sel?" selected":""}>${esc(k.name)}${k.key==="tester"?"（测试）":""}</option>`).join("");
 }
 function syncRange(){document.querySelectorAll("#range button").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.d===range?"true":"false"))}
@@ -383,7 +384,8 @@ $("#out").addEventListener("click",e=>{const b=e.target.closest("#pptab button")
   const f=e.target.closest(".ppflags button[data-fs]");if(f)setFlag(f.closest("li"),f.dataset.fs)});
 $("#out").addEventListener("toggle",e=>{if(e.target.id==="lssec"){lsOpen=e.target.open;saveView()}},true);
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(KIDS.length)render()},200)});
-syncRange();load();
+// 只有家长登录才读数据（login.js 会挡住其他人，这里再确认一次）
+if(window.FAMILY&&FAMILY.name&&FAMILY.parent){syncRange();load()}
 </script>
 </body>
 </html>

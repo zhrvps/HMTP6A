@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script src="login.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>欢乐伙伴 6A 词语</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2117,8 +2118,8 @@ window.HMT_GQ=GQ; /* 测试用 */
 const CHNUM=BOOKS[BOOK].ch;
 const SUPA={url:"https://yezqrwjtwwhnuawmjeod.supabase.co",key:"sb_publishable_HTl05cHUNd1LJ_-ai8GaAw_oXjk-NCT"};
 const HOSTED=!(window.claude&&window.claude.use);
-let LEARNER="";try{LEARNER=localStorage.getItem("vocab-learner")||""}catch(e){}
-const cleanName=s=>String(s||"").trim().replace(/[^A-Za-z0-9 _-]/g,"").slice(0,30);
+const FAM=window.FAMILY||{};let LEARNER=FAM.name||"";   // 登录的 Gmail 决定名字（login.js）
+const sfetch=(u,o)=>FAM.fetch?FAM.fetch(u,o):fetch(u,o);   // 每个请求都带登录
 function supaDB(learner){
   const H={"apikey":SUPA.key,"Content-Type":"application/json"};
   const base=SUPA.url+"/rest/v1/hmt_progress"; /* 华文专用表（11-08 起），不再用 vocab_progress */
@@ -2126,23 +2127,15 @@ function supaDB(learner){
   const fail=async r=>{let m="";try{const j=await r.json();m=[j.message,j.details,j.hint].filter(Boolean).join(" ")}catch(e){}return {code:"error "+r.status+(m?"："+m:""),message:m}};
   return {
     doc(p){const i=p.indexOf("/"),kind=p.slice(0,i),key=p.slice(i+1);return {
-      async set(data){const r=await fetch(base+"?on_conflict=learner,chapter,kind,key",{method:"POST",headers:{...H,"Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({learner,chapter:CHNUM,kind,key,data,updated_at:new Date().toISOString()})});if(!r.ok)throw await fail(r)},
-      async get(){const r=await fetch(base+q(kind,key)+"&select=data",{headers:H});if(!r.ok)throw await fail(r);const j=await r.json();return {exists:j.length>0,data:()=>j[0]&&j[0].data}}
+      async set(data){const r=await sfetch(base+"?on_conflict=learner,chapter,kind,key",{method:"POST",headers:{...H,"Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({learner,chapter:CHNUM,kind,key,data,updated_at:new Date().toISOString()})});if(!r.ok)throw await fail(r)},
+      async get(){const r=await sfetch(base+q(kind,key)+"&select=data",{headers:H});if(!r.ok)throw await fail(r);const j=await r.json();return {exists:j.length>0,data:()=>j[0]&&j[0].data}}
     }},
     collection(kind){return {onSnapshot(next,err){
-      const load=async()=>{try{const r=await fetch(base+q(kind)+"&select=data",{headers:H});if(!r.ok)throw await fail(r);const j=await r.json();next({docs:j.map(x=>({data:()=>x.data})),metadata:{fromCache:false}})}catch(e){err&&err(e)}};
+      const load=async()=>{try{const r=await sfetch(base+q(kind)+"&select=data",{headers:H});if(!r.ok)throw await fail(r);const j=await r.json();next({docs:j.map(x=>({data:()=>x.data})),metadata:{fromCache:false}})}catch(e){err&&err(e)}};
       load();const iv=setInterval(load,60000);return ()=>clearInterval(iv)}}}
   };
 }
-function namePrompt(){
-  $("#bar").hidden=true;$("#status").hidden=true;
-  $("#stage").innerHTML=`<p class="ask">谁在练习？</p>
-    <p>输入一次名字就好。进度会用这个名字保存在网上，换一台设备也能接着练。</p>
-    <form id="nameForm" class="row"><input id="nameIn" type="text" autocomplete="off" maxlength="30" placeholder="名字（用英文字母）" style="flex:1 1 200px;background:var(--surface);border:2px solid var(--line);border-radius:10px;padding:10px 12px;font-size:18px"><button class="btn" type="submit">开始</button></form>
-    <p class="hint">请用英文字母或拼音输入，每次、每台设备都用同一个名字（和英文练习网站一样）。</p>`;
-  $("#nameForm").onsubmit=ev=>{ev.preventDefault();const n=cleanName($("#nameIn").value);if(!n)return;try{localStorage.setItem("vocab-learner",n)}catch(e){}location.reload()};
-  $("#nameIn").focus();
-}
+/* 名字由登录的 Gmail 决定（login.js），不再输入名字。 */
 /* ---------- learner state ---------- */
 const LKEY=KEY+"-learner"+(HOSTED&&LEARNER?"-"+LEARNER.toLowerCase():""),ROUND=10,ROUND_ALL=20,MIX_AT=10,MIX_TRICKY=3,GRADUATE=2;
 let L={seen:{},tricky:[],updatedAt:0};
@@ -2453,7 +2446,7 @@ function startProgress(){
 
 /* ---------- wiring ---------- */
 function go(){
-  if(HOSTED&&!LEARNER){namePrompt();return}
+  if(HOSTED&&!LEARNER)return;   // 没登录：login.js 只显示登录页
   try{localStorage.setItem(KEY+"-mode",mode);localStorage.setItem(KEY+"-set",setSel)}catch(e){}
   fillSets();
   document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===mode));
@@ -2473,7 +2466,7 @@ document.addEventListener("keydown",ev=>{
   if(!Q.answered&&/^[1-4]$/.test(ev.key)){const b=document.querySelectorAll(".opt")[+ev.key-1];if(b)answer(b.dataset.o)}
   else if(Q.answered&&ev.key==="Enter"&&document.activeElement?.id!=="next"){ev.preventDefault();next()}});
 
-if(HOSTED){const w=$("#who");w.hidden=false;w.innerHTML=(LEARNER?`正在练习：<b>${esc(LEARNER)}</b> · <button id="chg">换名字</button> · `:"")+`<a href="index.html">回到首页</a>`;const c=$("#chg");if(c)c.onclick=()=>{try{localStorage.removeItem("vocab-learner")}catch(e){}location.reload()}}
+if(HOSTED){const w=$("#who");w.hidden=false;w.innerHTML=(LEARNER?`正在练习：<b>${esc(LEARNER)}</b> · <button id="chg">换账号</button> · `:"")+`<a href="index.html">回到首页</a>`;const c=$("#chg");if(c)c.onclick=()=>FAM.signOut()}
 {const others=Object.keys(BOOKS).filter(b=>b!==BOOK);document.title=`欢乐伙伴 ${BOOK} 词语`;$("#title").textContent=`欢乐伙伴 ${BOOK} 词语`;
  const cb=$("#chbox");cb.textContent=BOOK;cb.setAttribute("aria-label","欢乐伙伴 "+BOOK);
  if(HOSTED){const w=$("#who");w.insertAdjacentHTML("beforeend",` · 换到 `+others.map(o=>`<a href="?b=${o}">${o}</a>`).join(" / "))}}
