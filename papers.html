@@ -237,10 +237,10 @@ function checkOpen(x){
   let first=null,firstM=null,busy=false;
   const mine=(t,lab="你写的")=>`<p class="ask">${lab}</p><p class="mytext">${esc(t)}</p>`;
   const save=e=>{loadL();const list=L.ans[x.id]||(L.ans[x.id]=[]);list.push({t:Date.now(),m:x.max,...e});if(list.length>3)list.shift();saveL()};
-  const pack=(m)=>({r:m.points.map(p=>p.r),n:m.points.map(p=>p.note),ty:m.typos,gr:m.grammar,mi:m.mistake});
+  const pack=(m)=>({r:m.points.map(p=>p.r),n:m.points.map(p=>String(p.note||"").slice(0,80)),ty:m.typos,gr:m.grammar,mi:String(m.mistake||"").slice(0,120)});
   const finish=(ok,s,body)=>{Q.done=true;if(ok)Q.score++;else Q.missed.push(x);const mm=record(x.id,ok);track.q(ok,x,"open");
     $("#fb").innerHTML=`<div class="fb ${ok?"ok":"no"}"><p class="score" style="font-size:24px">${s} / ${x.max} 分${ok?" · 第一次就写全了！":first!==null&&s>=x.max?" · 看了提示才写全":""}</p>${body}
-      <p><b>参考答案：</b>${esc(x.model)}</p>
+      <p><b>参考答案：</b>${esc(x.model).replace(/\n/g,"<br>")}</p>
       ${x.his?`<div class="was">你在卷子上写的是：${esc(x.his)}${x.hisNote?`<br><span class="hint" style="font-size:14px">${esc(x.hisNote)}</span>`:""}</div>`:""}
       ${x.tips&&x.tips.length?`<p><b>怎样写完整：</b></p><ol class="tips">${x.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>`:""}
       ${tipLine(mm)}</div>${nextBtn()}`;afterAnswer(x)};

@@ -216,6 +216,7 @@ function buildDays(){
   PPROG={};FLAGS=[];
   ROWS.forEach(r=>{if(r.kind!=="learner"||!r.data)return;
     if(r.chapter===FLAG_CH){if(String(r.key).startsWith("flag-"))FLAGS.push(r);return}
+    if(r.chapter===698)return;   // AI 试批结果（ai-check.html），不是练习进度
     if(String(r.learner||"").trim().toLowerCase()!==sel)return;
     const at=r.updated_at||r.data.updatedAt||"";
     if(isPP(r.chapter)){if(!PPROG[r.chapter]||at>PPROG[r.chapter].at)PPROG[r.chapter]={data:r.data,at};return}if(!latest[r.chapter]||at>latest[r.chapter].at)latest[r.chapter]={data:r.data,at}});

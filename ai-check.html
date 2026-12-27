@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<script src="login.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 批改试批（家长）</title>
+<style>
+/* 只给家长用：用真正的 AI（hmt-mark）试批全部开放题的参考答案和卷子上的旧答案。
+   结果存在 hmt_progress 章节 698（kind=learner，key=aic-<题号>-m / -h），可以中途停、下次接着做。每次批改都算进每天 200 次的上限。 */
+body{margin:0;font:16px/1.6 "Noto Sans SC","PingFang SC",system-ui,sans-serif;background:#F6F8FC;color:#18233A}
+main{max-width:900px;margin:0 auto;padding:20px}h1{font-size:22px;margin:0 0 8px}
+.btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:8px 16px;background:#2350C8;color:#fff;cursor:pointer}.btn:disabled{opacity:.5}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:12px;background:#fff}td,th{border:1px solid #D6DDEB;padding:6px;vertical-align:top;text-align:left}
+.bad{color:#C23B3B;font-weight:700}.small{font-size:12.5px;color:#5B6782}
+</style>
+</head>
+<body><main>
+<h1>AI 批改试批</h1>
+<p class="small">用真正的 AI 批改：① 每道开放题的参考答案（应该全部“写到了”、没有错别字）；② 他卷子上的旧答案（和当时的严格估分比）。做到一半停了，再按一次会接着做。</p>
+<p><button class="btn" id="run">开始 / 接着试批</button> <span id="st"></span></p>
+<div id="out"></div>
+</main>
+<script>
+(async()=>{if(!(window.FAMILY&&FAMILY.name))return;
+if(!FAMILY.parent){document.querySelector("main").innerHTML="<p>只给家长看。</p>";return}
+const SUPA="https://yezqrwjtwwhnuawmjeod.supabase.co",KEY="sb_publishable_HTl05cHUNd1LJ_-ai8GaAw_oXjk-NCT",CH=698,ME=FAMILY.name;
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const st=t=>$("#st").textContent=t;
+let D;try{const r=await FAMILY.fetch(SUPA+"/storage/v1/object/authenticated/papers/hmt/data.json",{cache:"no-store"});D=await r.json()}catch(e){st("读不到题目");return}
+const items=[];Object.entries(D).forEach(([tab,t])=>t.sets.forEach(s=>s.items.forEach(x=>{if(x.kind==="open")items.push({...x,tab,set:s.id})})));
+const jobs=items.flatMap(x=>[{x,w:"m",t:x.model},...(x.his?[{x,w:"h",t:x.his}]:[])]);
+const done={};
+async function loadDone(){const r=await FAMILY.fetch(`${SUPA}/rest/v1/hmt_progress?learner=eq.${encodeURIComponent(ME)}&chapter=eq.${CH}&kind=eq.learner&select=key,data`,{headers:{apikey:KEY}});
+  if(r.ok)(await r.json()).forEach(o=>{if(o.data&&o.data.res)done[o.key]=o.data})}
+const est=x=>{const m=String(x.hisNote||"").match(/(\d+(?:\.\d)?)\s*\/\s*(\d+)\s*分/g);if(!m)return null;return +m[m.length-1].match(/(\d+(?:\.\d)?)/)[1]};
+const score=(x,res)=>{let s=res.points.reduce((n,p,i)=>n+(p.r==="yes"?x.pts[i].m:p.r==="partly"?Math.floor(x.pts[i].m)/2:0),0);if(res.typos.length)s=Math.max(0,s-.5);return Math.round(s*2)/2};
+function show(){const rows=[];let n=0;
+  for(const j of jobs){const k=`aic-${j.x.id}-${j.w}`,d=done[k];if(!d)continue;n++;const s=score(j.x,d.res),e=j.w==="h"?est(j.x):null;
+    const bad=j.w==="m"?(s<j.x.max):(e!=null&&Math.abs(s-e)>=1);
+    if(bad)rows.push(`<tr><td>${esc(j.x.tab)} ${esc(j.x.set)}<br>${esc(j.x.src)}</td><td>${j.w==="m"?"参考答案":"卷子旧答案"}<br><span class="small">${esc(j.t)}</span></td>
+      <td class="bad">AI ${s}/${j.x.max}${e!=null?`<br>估分 ${e}`:""}</td><td>${d.res.points.map((p,i)=>`${{yes:"✓",partly:"~",no:"✗"}[p.r]} ${esc(j.x.pts[i].t)} <span class="small">— ${esc(p.note)}</span>`).join("<br>")}${d.res.typos.length?`<br>错别字：${d.res.typos.map(esc).join("；")}`:""}</td></tr>`)}
+  $("#out").innerHTML=`<p>已批 ${n} / ${jobs.length}。下面是不准的（参考答案没拿满分，或旧答案和估分差 1 分以上）：${rows.length} 个。</p>${rows.length?`<table><tr><th>题</th><th>答案</th><th>分数</th><th>AI 批改</th></tr>${rows.join("")}</table>`:""}`}
+await loadDone();show();
+$("#run").onclick=async()=>{$("#run").disabled=true;const todo=jobs.filter(j=>!done[`aic-${j.x.id}-${j.w}`]);let stop="";
+  const one=async j=>{const k=`aic-${j.x.id}-${j.w}`;let r;
+    try{r=await FAMILY.fetch(SUPA+"/functions/v1/hmt-mark",{method:"POST",signal:AbortSignal.timeout(60000),headers:{"Content-Type":"application/json"},body:JSON.stringify({id:j.x.id,t:j.t})})}catch(e){return}
+    if(r.status===429){stop="今天的 200 次用完了，明天再按一次接着做。";return}
+    if(!r.ok)return;const res=await r.json();const data={id:j.x.id,src:j.x.src,w:j.w,t:j.t,res,at:new Date().toISOString()};done[k]=data;
+    await FAMILY.fetch(SUPA+"/rest/v1/hmt_progress?on_conflict=learner,chapter,kind,key",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=minimal"},
+      body:JSON.stringify({learner:ME,chapter:CH,kind:"learner",key:k,data,updated_at:new Date().toISOString()})})};
+  let i=0;const worker=async()=>{while(i<todo.length&&!stop){const j=todo[i++];st(`正在批 ${Math.min(i,todo.length)} / ${todo.length} ……`);await one(j);show()}};
+  await Promise.all([worker(),worker()]);st(stop||"做完了。");$("#run").disabled=false;show()};
+})();
+</script>
+</body>
+</html>
