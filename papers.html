@@ -7,7 +7,9 @@
 <title>试卷练习</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700;900&display=swap">
 <style>
-/* 试卷练习：普通华文 / 高级华文两个标签，各有 M（我的错题）和 S（专项练习）组。题目数据在 papers/data.js。 */
+/* 试卷练习：普通华文 / 高级华文两个标签，各有 M（我的错题）和 S（专项练习）组。
+   题目（data.json）和试卷图片不在这个公开网站上：放在 Supabase 的私人文件夹 papers/hmt/，登录后用 FAMILY.fetch 读取（login.js）。
+   正本在 HMTP6A-src/papers/（build.py 生成 papers/private/hmt/，家长上传）。 */
 :root{
   --paper:#F6F8FC; --surface:#FFFFFF; --ink:#18233A; --muted:#5B6782; --line:#D6DDEB;
   --blue:#2350C8; --blue-soft:#E3EAFB; --hl:#FFE066; --good:#1E8A4C; --good-soft:#DDF3E5; --bad:#C23B3B; --bad-soft:#FBE3E1;
@@ -88,14 +90,30 @@ input[type=text]{background:var(--surface);color:var(--ink);border:2px solid var
   <p id="saveNote" class="savenote"></p>
   <p class="hint"><a href="index.html" style="color:var(--blue)">← 回到华文练习首页</a></p>
 </div>
-<script src="papers/data.js"></script>
 <script>
-{
+(async()=>{
+if(!(window.FAMILY&&FAMILY.name))return;   // 没登录：login.js 只显示登录页，不读题目、不读写记录
 /* ---------- 标签、组、本地存储 ---------- */
 const TABS={CL:{name:"普通华文",key:"zpcl"},HCL:{name:"高级华文",key:"zphcl"}};
 const FLAG_CH=699;
-const D=window.PP_DATA||{CL:{sets:[]},HCL:{sets:[]}};
 const $=s=>document.querySelector(s);
+/* ---------- 题目和图片：私人文件夹，登录后读；在设备上留一份，断网也能做 ---------- */
+const PP_URL="https://yezqrwjtwwhnuawmjeod.supabase.co/storage/v1/object/authenticated/papers/hmt/",PP_CACHE="hmt-pp-data";
+async function loadPP(){let d=null,err="";
+  try{const r=await FAMILY.fetch(PP_URL+"data.json",{cache:"no-store"});if(!r.ok)throw new Error("error "+r.status);d=await r.json();try{localStorage.setItem(PP_CACHE,JSON.stringify(d))}catch(e){}}
+  catch(e){err=(e&&e.message)||"";try{d=JSON.parse(localStorage.getItem(PP_CACHE)||"null")}catch(x){}}
+  return {d,err}}
+const picMap=new Map();
+function picURL(n){if(picMap.has(n))return picMap.get(n);
+  const p=(async()=>{let c=null;try{c=await caches.open("hmt-pp-img")}catch(e){}
+    let r;try{r=await FAMILY.fetch(PP_URL+encodeURIComponent(n));if(!r.ok)throw new Error("error "+r.status);if(c)try{await c.put(PP_URL+n,r.clone())}catch(e){}}
+    catch(e){r=c?await c.match(PP_URL+n):null;if(!r)throw e}
+    return URL.createObjectURL(await r.blob())})();
+  picMap.set(n,p);p.catch(()=>picMap.delete(n));return p}
+function pics(){document.querySelectorAll("img[data-pimg]:not([src])").forEach(i=>picURL(i.dataset.pimg).then(u=>{i.src=u}).catch(()=>{const t=document.createElement("p");t.className="hint";t.textContent="原卷图片没有打开（要联网）。请检查网络后再试。";i.replaceWith(t)}))}
+const got=await loadPP();
+if(!got.d){document.querySelector("#stage").innerHTML=`<p style="margin:0">题目没有打开${got.err?"（"+got.err.replace(/[<>&]/g,"")+"）":""}。第一次打开要联网，请检查网络后刷新这一页。</p>`;return}
+const D=got.d;window.PP_DATA=D;   /* 测试用 */
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const LSget=k=>{try{return localStorage.getItem(k)}catch(e){return null}},LSset=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
@@ -175,7 +193,7 @@ function modes(){if(!SET.id){$("#modes").innerHTML="";return}const c=counts();
 /* ---------- 题目 ---------- */
 const fmtStem=s=>esc(s).replace(/__(.+?)__/g,"<u>$1</u>").replace(/\n/g,"<br>");
 const passageHTML=x=>(x.passage&&x.passage.length?`<div class="passage">${x.passage.map(b=>(b.h?`<p class="pn">${esc(b.h)}</p>`:"")+`<p>${fmtStem(b.p)}</p>`).join("")}</div>`:"")
-  +(x.img?`<img class="pic" src="papers/img/${esc(x.img)}" alt="原卷图片" loading="lazy">`:"");
+  +(x.img?`<img class="pic" data-pimg="${esc(x.img)}" alt="原卷图片">`:"");
 let Q=null;
 function start(){modes();const items=buildRound();
   if(!items.length){const msg={tricky:"还没有错题。答错的题会放到这里。",review:"今天没有要复习的题。",new:"新题都做过了。可以点“下一轮”复习做过的题。"}[MODE]||"这一组还没有题目。";
@@ -185,7 +203,7 @@ function render(){const x=Q.items[Q.k];Q.done=false;
   $("#stage").innerHTML=`<div class="meta"><span>第 ${Q.k+1} / ${Q.items.length} 题 · ${esc(x.type)}</span><span>得分 ${Q.score}${isTricky(x.id)?" · 错题":""}</span></div>
     <div class="progress"><i style="width:${Math.round(Q.k/Q.items.length*100)}%"></i></div>
     <div class="src"><b>${esc(x.src)}</b> · ${esc(x.sec||"")}</div>${passageHTML(x)}
-    <p class="stem">${fmtStem(x.stem)}</p>`+(x.kind==="open"?openHTML(x):mcqHTML(x))+`<div id="fb"></div><div id="flagwrap"></div>`;
+    <p class="stem">${fmtStem(x.stem)}</p>`+(x.kind==="open"?openHTML(x):mcqHTML(x))+`<div id="fb"></div><div id="flagwrap"></div>`;pics();
   if(x.kind==="open"){$("#go").onclick=()=>checkOpen(x);$("#ans").focus({preventScroll:true})}
   else document.querySelectorAll(".opt").forEach(b=>b.onclick=()=>answerMcq(x,+b.dataset.i))}
 function mcqHTML(x){return (x.ask?`<p class="ask">${esc(x.ask)}</p>`:"")+`<div class="opts">${x.opts.map((o,i)=>`<button class="opt" data-i="${i}"><span class="n">（${i+1}）</span><span>${fmtStem(o)}</span></button>`).join("")}</div><p class="hint">键盘：按 1–${x.opts.length} 选答案，按 Enter 下一题。</p>`}
@@ -281,7 +299,7 @@ document.addEventListener("visibilitychange",()=>{accrue();onScreen=document.vis
 addEventListener("pagehide",()=>{accrue();flush()});
 
 /* ---------- 开始 ---------- */
-if(LEARNER){header();   // 没登录：login.js 只显示登录页，这里什么都不做（不读写记录）
+if(LEARNER){header();
 start();if(SET.id){DB=supaDB(LEARNER,CHNUM);saveState="ready";
   (async()=>{try{const s=await DB.doc("learner/main").get();const r=s.exists?s.data():null;
     if(r&&Array.isArray(r.items)&&(r.updatedAt||0)>(L.updatedAt||0)){const seen={};r.items.forEach(it=>{if(it&&it.k)seen[it.k]={n:it.n,ok:it.o,streak:it.s,last:it.t,d:it.d||0,g:it.g||0}});
@@ -289,7 +307,7 @@ start();if(SET.id){DB=supaDB(LEARNER,CHNUM);saveState="ready";
     else if(L.updatedAt)learnerDirty=true}catch(e){}
     const dd=day();if(dd.questions||dd.seconds)dirty=true;if(unsentDays().length)dirty=true;flush()})()}}
 saveNote();
-}
+})();
 </script>
 </body>
 </html>
