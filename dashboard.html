@@ -95,6 +95,8 @@ details.day[open] .chev{transform:rotate(90deg)}
 .note.err{color:var(--bad)}
 .empty{color:var(--muted);text-align:center;padding:24px 8px}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+details.wd{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;margin:6px 0}details.wd[open]{border-color:var(--blue)}
+details.wd>summary{cursor:pointer;padding:8px 12px;font-size:15px}details.wd .wb{padding:0 12px 8px}.okc{color:var(--good,#1E8A4C)}.badc{color:var(--bad,#C23B3B)}
 .aim{list-style:none;margin:2px 0;padding:0;font-size:14px}.aim li.yes{color:var(--good,#1E8A4C)}.aim li.partly{color:#B7791F}.aim li.no{color:var(--bad,#C23B3B)}.aty{font-size:14px;color:var(--bad,#C23B3B)}
 .ppans,.ppflags{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:8px;font-size:15px}
 .ppflags button{font:inherit;font-size:13px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:2px 8px;cursor:pointer}
@@ -341,9 +343,25 @@ function aiHTML(x,ai){if(!ai||!ai.r)return "";
    +(ai.mi?`<div class="small">和文章不符：${esc(ai.mi)}</div>`:"")
    +((ai.ty||[]).length?`<div class="aty">错别字：${ai.ty.map(esc).join("；")}</div>`:"")
    +((ai.gr||[]).length?`<div class="small">病句：${ai.gr.map(esc).join("；")}</div>`:"")}
-function ansHTML(a){const x=PPD&&PPD[a.k],d=new Date(a.t).toLocaleDateString("zh-CN",{month:"numeric",day:"numeric"});
-  const how=a.self?"自评":a.ai?"AI":"自评",res=a.ok===true?" · 第一次就写全":a.a2?" · 看了提示改过":"";
-  return `<li><span class="small">${PP[a.ch][1]} · ${esc(x?x.src:a.k)} · ${d} · ${how} ${a.s}/${a.m} 分${res}</span>
+/* 每次作答的结果：first = 第一次就写全，fixed = 看了提示（改过）才写全，not = 还没写全。
+   新记录有 ok；旧记录（自己打勾、没有 ok）满分就算第一次写全。s 是最后的分数（错别字已扣）。 */
+const wState=a=>a.ok===true||(a.ok===undefined&&!a.a2&&a.s>=a.m)?"first":a.a2&&a.s>=a.m?"fixed":"not";
+const WST={first:"第一次就写全",fixed:"看了提示才写全",not:"还没写全"};
+let WDAYS=7,WMISS=false;const WOPEN=new Set();let WMAP=new Map();
+const sgDay=t=>new Date(t).toLocaleDateString("en-CA",{timeZone:"Asia/Singapore"});
+/* 一天一行；点开才画出那天的答案（照 vocab 看板的 writtenTries / renderWritten） */
+function writtenHTML(ans){
+  const D=new Map();ans.forEach(a=>{a.st=wState(a);const k=sgDay(a.t);if(!D.has(k))D.set(k,[]);D.get(k).push(a)});WMAP=D;
+  const days=[...D.entries()],n=(x,v)=>x.filter(a=>a.st===v).length,today=sgDay(Date.now());
+  return days.slice(0,WDAYS).map(([k,x])=>`<details class="wd" data-k="${k}"${WOPEN.has(k)?" open":""}><summary><b>${k===today?"今天":new Date(k+"T12:00:00+08:00").toLocaleDateString("zh-CN",{month:"numeric",day:"numeric",weekday:"short",timeZone:"Asia/Singapore"})}</b> · 写了 ${x.length} 题 <span class="small">· <span class="okc">第一次就写全 ${n(x,"first")}</span> · 看提示后写全 ${n(x,"fixed")} · <span class="${n(x,"not")?"badc":""}">还没写全 ${n(x,"not")}</span></span></summary><div class="wb">${WOPEN.has(k)?wDay(k):""}</div></details>`).join("")
+    +(days.length>WDAYS?`<button class="btn ghost" id="wmore">显示更早的日子（${days.length-WDAYS} 天）</button>`:"")}
+function wDay(k){const x=WMAP.get(k)||[],miss=x.filter(a=>a.st!=="first"),y=WMISS?miss:x;
+  return (miss.length&&miss.length<x.length?`<p class="small"><label><input type="checkbox" class="wmiss"${WMISS?" checked":""}> 只看没有第一次就写全的题（隐藏 ${x.length-miss.length} 题）</label></p>`:"")
+    +(y.length?`<ul class="ppans">${y.map(ansHTML).join("")}</ul>`:`<p class="small">全部第一次就写全了。</p>`)}
+function ansHTML(a){const x=PPD&&PPD[a.k],tm=new Date(a.t).toLocaleTimeString("zh-CN",{hour:"numeric",minute:"2-digit",timeZone:"Asia/Singapore"});
+  const how=a.ai?"AI":"自评",st=a.st||wState(a);
+  return `<li><span class="small">${tm} · ${PP[a.ch][1]} · ${esc(x?x.src:a.k)} · ${how} ${a.s}/${a.m} 分 · <b class="${st==="first"?"okc":st==="not"?"badc":""}">${WST[st]}</b></span>
+    ${x&&x.stem?`<div class="small">${esc(x.stem.slice(0,80))}${x.stem.length>80?"……":""}</div>`:""}
     ${a.a2?`<div class="small">第一次写的：</div>`:""}<div>${esc(a.a)}</div>${aiHTML(x,a.ai)}
     ${a.a2?`<div class="small">改过以后：</div><div>${esc(a.a2)}</div>${aiHTML(x,a.ai2)}`:""}</li>`}
 function ppHTML(inRange){
@@ -367,7 +385,8 @@ function ppHTML(inRange){
     <div class="lsbar"><span class="seg" id="pptab" role="group" aria-label="普通华文 / 高级华文">${tabBtns}</span></div>
     <div class="tbl-wrap"><table class="lt"><thead><tr><th>组</th><th>练习时间</th><th>题数</th><th>做过</th><th>错题</th><th>今天要复习</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h3 style="margin:14px 0 6px;font-size:16px">最近打字写的答案（开放题，AI 批改）</h3>
-    ${ans.length?`<ul class="ppans">${ans.slice(0,15).map(ansHTML).join("")}</ul>`:`<p class="note">还没有。</p>`}
+    <p class="note" style="margin-top:-2px">每天一行总结，点开那一天才显示答案。✓ = 写到了，~ = 写到一部分，✗ = 漏了。</p>
+    ${ans.length?writtenHTML(ans):`<p class="note">还没有。</p>`}
     <h3 style="margin:14px 0 6px;font-size:16px">被标记的题${fl.length?`（${fl.filter(r=>(r.data.status||"open")==="open").length} 道未处理）`:""}</h3>
     ${fl.length?`<ul class="ppflags">${fl.map(r=>{const d=r.data;return `<li data-key="${esc(r.key)}" data-learner="${esc(r.learner)}"><b>${esc(d.src||d.id)}</b> <span class="small">（${esc(d.set||"")} · ${esc(d.learner||r.learner)} · ${esc(String(d.at||"").slice(5,10))}）</span><br>${esc(d.reason||"")}${d.note?"：“"+esc(d.note)+"”":""}${d.picked?`<br><span class="small">他写的：</span>${esc(d.picked)}${aiHTML(PPD&&PPD[d.id],d.mark)}`:""}
       <br><span class="small">状态：<b>${st[d.status||"open"]||esc(d.status)}</b></span> <button type="button" data-fs="ok">答案没错</button> <button type="button" data-fs="fix">需要修改</button> <button type="button" data-fs="fixed">已修好</button></li>`}).join("")}</ul>`:`<p class="note">没有被标记的题。孩子在题目下面点“这题有问题？”就会出现在这里。</p>`}
@@ -396,7 +415,11 @@ $("#who").onchange=e=>{sel=e.target.value;saveView();buildDays();render()};
 $("#range").onclick=e=>{const b=e.target.closest("button");if(!b)return;range=+b.dataset.d;saveView();syncRange();render()};
 $("#reload").onclick=load;
 $("#out").addEventListener("click",e=>{const b=e.target.closest("#lsbook button");if(!b)return;lsBook=+b.dataset.ch;saveView();render()});
+$("#out").addEventListener("toggle",e=>{const d=e.target;if(!d.matches||!d.matches("details.wd"))return;const k=d.dataset.k;
+  if(d.open){WOPEN.add(k);d.querySelector(".wb").innerHTML=wDay(k)}else WOPEN.delete(k)},true);
+$("#out").addEventListener("change",e=>{if(!e.target.matches(".wmiss"))return;WMISS=e.target.checked;document.querySelectorAll("details.wd[open]").forEach(d=>{d.querySelector(".wb").innerHTML=wDay(d.dataset.k)})});
 $("#out").addEventListener("click",e=>{const b=e.target.closest("#pptab button");if(b){ppTab=b.dataset.pt;saveView();render();return}
+  if(e.target.closest("#wmore")){WDAYS=1e9;render();return}
   const f=e.target.closest(".ppflags button[data-fs]");if(f)setFlag(f.closest("li"),f.dataset.fs)});
 $("#out").addEventListener("toggle",e=>{if(e.target.id==="lssec"){lsOpen=e.target.open;saveView()}},true);
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(KIDS.length)render()},200)});
