@@ -284,7 +284,7 @@ function checkOpen(x){
       done(a,r)}};
   form("",null)}
 const tipLine=m=>({grad:`<p><b>很好！</b>连续答对两次，这题移出错题，3 天后再复习一次。</p>`,once:`<p>再答对一次，这题就会移出错题。</p>`,rev1:`<p>复习答对了！7 天后再复习一次。</p>`,rev2:`<p>复习完成，这题已经掌握了。</p>`,bad:`<p>这题已放进<b>错题</b>，以后还会出现。</p>`}[m]||"");
-function answerMcq(x,i){if(Q.done)return;Q.done=true;const ok=i===x.ans;
+function answerMcq(x,i){if(Q.done)return;Q.done=true;const ok=i===x.ans;Q.last={a:`（${i+1}）${x.opts[i]}`,pick:i};
   document.querySelectorAll(".opt").forEach(b=>{b.disabled=true;const j=+b.dataset.i;if(j===x.ans)b.classList.add("right");else if(j===i)b.classList.add("wrong")});
   if(ok)Q.score++;else Q.missed.push(x);const m=record(x.id,ok);track.q(ok,x,"mcq");
   $("#fb").innerHTML=`<div class="fb ${ok?"ok":"no"}"><h3>${ok?"答对了！":`不对，正确答案是（${x.ans+1}）`}</h3>
@@ -310,7 +310,7 @@ addEventListener("keydown",e=>{if(!Q||e.target.tagName==="TEXTAREA"||e.target.ta
 function flagForm(x){$("#flagwrap").innerHTML=`<div class="flagbox"><b>告诉爸爸妈妈这题哪里有问题</b>
   <select id="fr"><option>答案好像不对</option><option>别的答案也可以</option><option>题目看不懂</option><option>有错字</option><option>其他</option></select>
   <input type="text" id="fn" maxlength="200" placeholder="想说的话（可以不写）"><div class="row"><button class="btn ghost" id="fs">发送</button></div></div>`;
-  $("#fs").onclick=async()=>{const data={tab:TAB,set:SID,ch:CHNUM,id:x.id,src:x.src,reason:$("#fr").value,note:$("#fn").value.trim().slice(0,200),learner:LEARNER,at:new Date().toISOString(),status:"open",...(Q.last&&Q.items[Q.k]===x?{picked:String(Q.last.a||"").slice(0,400),...(Q.last.ai?{mark:Q.last.ai}:{})}:{})};
+  $("#fs").onclick=async()=>{const data={tab:TAB,set:SID,ch:CHNUM,id:x.id,src:x.src,reason:$("#fr").value,note:$("#fn").value.trim().slice(0,200),learner:LEARNER,at:new Date().toISOString(),status:"open",...(Q.last&&Q.items[Q.k]===x?{picked:String(Q.last.a||"").slice(0,400),...(Q.last.pick!=null?{pick:Q.last.pick}:{}),...(Q.last.ai?{mark:Q.last.ai}:{})}:{})};
     try{if(!DB)throw 0;await DB.doc(`learner/flag-${Date.now().toString(36)}-${DEV}`,FLAG_CH).set(data);$("#flagwrap").innerHTML=`<p class="hint">已送出，家长会在看板里看到。谢谢！</p>`}
     catch(e){$("#flagwrap").innerHTML=`<p class="hint" style="color:var(--bad)">没有送出（没有连上网）。可以直接告诉爸爸妈妈：${esc(x.src)}。</p>`}}}
 
