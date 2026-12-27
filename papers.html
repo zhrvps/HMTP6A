@@ -67,6 +67,11 @@ textarea:focus{outline:none;border-color:var(--blue)}
 .chk label.found{border-color:var(--good)}.chk input{width:22px;height:22px;flex:none;margin-top:3px}
 .warn{color:var(--bad);font-weight:700;margin:0}
 .score{font:900 34px/1.1 var(--body)}
+.mytext{margin:0;font-size:17px;white-space:pre-wrap;background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px}
+.aip{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.aip li{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;font-size:16px}
+.aip .ic{font-weight:900;width:1.2em;flex:none;text-align:center}.aip li.yes{border-color:var(--good)}.aip li.yes .ic{color:var(--good)}.aip li.partly .ic{color:#B7791F}.aip li.no{border-color:var(--bad)}.aip li.no .ic{color:var(--bad)}
+.lang{font-size:16px}.lang ul{margin:4px 0 0;padding-left:1.3em}.lang.bad b{color:var(--bad)}.slip{color:var(--bad)}.kws{margin:0;padding-left:1.3em;font-size:16px}
 .tips{margin:0;padding-left:1.3em;font-size:16px}
 .flag{align-self:flex-end;background:none;border:0;color:var(--muted);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer}
 .flagbox{display:flex;flex-direction:column;gap:8px;font-size:15px;border-top:1.5px solid var(--line);padding-top:10px}
@@ -199,15 +204,85 @@ function start(){modes();const items=buildRound();
   if(!items.length){const msg={tricky:"还没有错题。答错的题会放到这里。",review:"今天没有要复习的题。",new:"新题都做过了。可以点“下一轮”复习做过的题。"}[MODE]||"这一组还没有题目。";
     $("#stage").innerHTML=`<p style="margin:0">${msg}</p>`;return}
   Q={items,k:0,score:0,missed:[],done:false};render()}
-function render(){const x=Q.items[Q.k];Q.done=false;
+function render(){const x=Q.items[Q.k];Q.done=false;Q.last=null;
   $("#stage").innerHTML=`<div class="meta"><span>第 ${Q.k+1} / ${Q.items.length} 题 · ${esc(x.type)}</span><span>得分 ${Q.score}${isTricky(x.id)?" · 错题":""}</span></div>
     <div class="progress"><i style="width:${Math.round(Q.k/Q.items.length*100)}%"></i></div>
     <div class="src"><b>${esc(x.src)}</b> · ${esc(x.sec||"")}</div>${passageHTML(x)}
     <p class="stem">${fmtStem(x.stem)}</p>`+(x.kind==="open"?openHTML(x):mcqHTML(x))+`<div id="fb"></div><div id="flagwrap"></div>`;pics();
-  if(x.kind==="open"){$("#go").onclick=()=>checkOpen(x);$("#ans").focus({preventScroll:true})}
+  if(x.kind==="open")checkOpen(x);
   else document.querySelectorAll(".opt").forEach(b=>b.onclick=()=>answerMcq(x,+b.dataset.i))}
 function mcqHTML(x){return (x.ask?`<p class="ask">${esc(x.ask)}</p>`:"")+`<div class="opts">${x.opts.map((o,i)=>`<button class="opt" data-i="${i}"><span class="n">（${i+1}）</span><span>${fmtStem(o)}</span></button>`).join("")}</div><p class="hint">键盘：按 1–${x.opts.length} 选答案，按 Enter 下一题。</p>`}
-function openHTML(x){return `<textarea id="ans" placeholder="在这里打字写答案。题目有几问，就把每一问都答完整。"></textarea><div class="row"><button class="btn" id="go">写好了，对答案</button></div>`}
+function openHTML(x){return `<div id="obox"></div>`}
+/* ---------- 开放题：先写，AI 逐点批（写到了 / 写到一部分 / 漏了）和提示，不给答案；改一次再批，然后看参考答案。
+   第一次就满分（要点全写到、没有错别字）才算对；看了提示才写全的留在错题里。错别字（AI 找到的，或题目里记下的常见错别字）扣 0.5 分。
+   AI 批改：Supabase Edge Function hmt-mark（HMTP6A-src/supabase/hmt-mark.ts）。连不上时，用关键词打勾，自己核对。 ---------- */
+const AIR={yes:["✓","写到了"],partly:["~","写到一部分"],no:["✗","漏了"]};
+async function aiMark(x,t){
+  if(!FAM.fetch)throw new Error("no sign-in");
+  const r=await FAM.fetch(SUPA.url+"/functions/v1/hmt-mark",{method:"POST",signal:AbortSignal.timeout(45000),headers:{"Content-Type":"application/json"},body:JSON.stringify({id:x.id,t})});
+  if(!r.ok)throw new Error("error "+r.status);
+  const m=await r.json();if(!m||!Array.isArray(m.points)||m.points.length!==x.pts.length||m.points.some(p=>!AIR[p.r]))throw new Error("points");
+  return {points:m.points,mistake:m.mistake||"",typos:m.typos||[],grammar:m.grammar||[],tip:m.tip||""}}
+const knownTypos=(x,a)=>(x.typos||[]).filter(t=>{try{return new RegExp(t.re).test(a)}catch(e){return false}}).map(t=>t.msg);
+const half=m=>Math.floor(m)/2;   // 写到一部分：这点的一半分（往下取到 0.5）
+function aiScore(x,m,a){const typo=m.typos.length>0||knownTypos(x,a).length>0;
+  let s=m.points.reduce((n,p,i)=>n+(p.r==="yes"?x.pts[i].m:p.r==="partly"?half(x.pts[i].m):0),0);if(typo)s=Math.max(0,s-0.5);s=Math.round(s*2)/2;
+  return {s,typo,full:m.points.every(p=>p.r==="yes")&&!typo}}
+const aiList=(x,m,open)=>`<ul class="aip">${m.points.map((p,i)=>`<li class="${p.r}"><span class="ic" aria-hidden="true">${AIR[p.r][0]}</span><span><b>${open?esc(x.pts[i].t)+`（${x.pts[i].m} 分）· `:x.pts.length>1?`第 ${i+1} 点：`:""}${AIR[p.r][1]}</b>${p.note?`<br>${esc(p.note)}`:""}</span></li>`).join("")}</ul>`;
+const langHTML=(x,m,a)=>{const ty=[...m.typos,...knownTypos(x,a).filter(t=>!m.typos.some(y=>t.includes(y.split(" → ")[1]||"\u0000")))];
+  return (ty.length?`<div class="lang bad"><b>错别字</b>（扣 0.5 分）<ul>${ty.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div>`:"")
+   +(m.grammar.length?`<div class="lang"><b>句子要改</b>（不扣分）<ul>${m.grammar.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div>`:"")};
+function checkOpen(x){
+  const box=$("#obox"),q=Q.items[Q.k],here=()=>document.body.contains(box)&&Q.items[Q.k]===q&&!Q.done;
+  let first=null,firstM=null,busy=false;
+  const mine=(t,lab="你写的")=>`<p class="ask">${lab}</p><p class="mytext">${esc(t)}</p>`;
+  const save=e=>{loadL();const list=L.ans[x.id]||(L.ans[x.id]=[]);list.push({t:Date.now(),m:x.max,...e});if(list.length>3)list.shift();saveL()};
+  const pack=(m)=>({r:m.points.map(p=>p.r),n:m.points.map(p=>p.note),ty:m.typos,gr:m.grammar,mi:m.mistake});
+  const finish=(ok,s,body)=>{Q.done=true;if(ok)Q.score++;else Q.missed.push(x);const mm=record(x.id,ok);track.q(ok,x,"open");
+    $("#fb").innerHTML=`<div class="fb ${ok?"ok":"no"}"><p class="score" style="font-size:24px">${s} / ${x.max} 分${ok?" · 第一次就写全了！":first!==null&&s>=x.max?" · 看了提示才写全":""}</p>${body}
+      <p><b>参考答案：</b>${esc(x.model)}</p>
+      ${x.his?`<div class="was">你在卷子上写的是：${esc(x.his)}${x.hisNote?`<br><span class="hint" style="font-size:14px">${esc(x.hisNote)}</span>`:""}</div>`:""}
+      ${x.tips&&x.tips.length?`<p><b>怎样写完整：</b></p><ol class="tips">${x.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>`:""}
+      ${tipLine(mm)}</div>${nextBtn()}`;afterAnswer(x)};
+  /* AI 批好了，给他看全部 */
+  const done=(t,m)=>{const {s,full}=aiScore(x,m,t),ok=full&&first===null;Q.last={a:t,ai:pack(m),s};
+    box.innerHTML=(first!==null?mine(first,"第一次写的"):"")+mine(t,first!==null?"改过以后":"你写的");
+    finish(ok,s,`<p class="ask">批改</p>${aiList(x,m,true)}${m.mistake?`<p class="slip"><b>要注意：</b>${esc(m.mistake)}</p>`:""}${langHTML(x,m,t)}<p class="hint">这是 AI 批改的，也可能出错。觉得批得不对，就点下面的“这题有问题”。</p>`)};
+  /* AI 连不上：用关键词打勾，自己核对 */
+  const self=t=>{const found=x.pts.map(p=>(p.k||[]).some(k=>t.includes(k))),ty=knownTypos(x,t);
+    box.innerHTML=(first!==null?mine(first,"第一次写的"):"")+mine(t,first!==null?"改过以后":"你写的");
+    $("#fb").innerHTML=`<div class="fb info"><h3>对照要点，给自己打分</h3>
+      <p class="hint">AI 批改现在用不了，请自己核对。</p>
+      <p style="font-size:15px">网页先帮你找了一遍（绿框 = 你的答案里好像有）。请自己再看一次：写到了就打勾，没写到就不勾。换一种说法、意思对也可以勾。</p>
+      <div class="chk">${x.pts.map((p,i)=>`<label class="${found[i]?"found":""}"><input type="checkbox" data-m="${p.m}"${found[i]?" checked":""}><span>${esc(p.t)}（${p.m} 分）</span></label>`).join("")}</div>
+      ${ty.length?`<p class="warn">注意错别字：${esc(ty.join("；"))}。写错字要扣 0.5 分。</p>`:""}
+      <div class="row"><button class="btn" id="done">打好分了</button></div></div><div id="res"></div>`;
+    $("#done").onclick=()=>{if(Q.done)return;const boxes=[...document.querySelectorAll(".chk input")];
+      let s=boxes.reduce((n,b)=>n+(b.checked?+b.dataset.m:0),0);if(ty.length)s=Math.max(0,s-0.5);s=Math.round(s*2)/2;
+      const ok=s>=x.max&&first===null;Q.last={a:t,s,self:1};
+      save({a:(first??t).slice(0,400),s,ok,...(first!==null?{a2:t.slice(0,400),ai:pack(firstM)}:{}),self:1});
+      finish(ok,s,"")}};
+  /* 写（或改）答案 */
+  const form=(t,m)=>{
+    box.innerHTML=`${m?`<p class="ask">${m.points.some(p=>p.r!=="no")?"开头不错，再改得更好":"看看提示，再试一次"}</p>${aiList(x,m,false)}
+      ${m.mistake?`<p class="slip"><b>你的答案里有一个地方和文章不一样。</b>回去再读一读。</p>`:m.tip?`<p>${esc(m.tip)}</p>`:""}${langHTML(x,m,t)}<label class="ask" for="ans">改一改你的答案（只能改一次）</label>`:""}
+      <textarea id="ans" maxlength="1200" placeholder="在这里打字写答案。题目有几问，就把每一问都答完整。">${esc(t)}</textarea><p class="hint" id="omsg" role="status"></p>
+      <div class="row"><button class="btn" id="go">${m?"改好了，再批一次":"写好了，批改"}</button><button class="btn ghost" id="oskip">${m?"直接看参考答案":"我不知道"}</button></div>`;
+    $("#ans").focus({preventScroll:true});
+    $("#oskip").onclick=()=>{if(busy||Q.done)return;
+      if(first===null){Q.last={a:"",s:0};box.innerHTML="";finish(false,0,`<p class="ask">要写到的要点</p><ul class="kws">${x.pts.map(p=>`<li>${esc(p.t)}（${p.m} 分）</li>`).join("")}</ul>`)}
+      else{save({a:first.slice(0,400),s:aiScore(x,firstM,first).s,ok:false,ai:pack(firstM)});done(first,firstM)}};
+    $("#go").onclick=async()=>{if(busy||Q.done)return;const a=$("#ans").value.trim();if(!a){$("#ans").focus();return}
+      if(a===first){$("#omsg").textContent="先按提示改一改，再交。";$("#ans").focus();return}
+      busy=true;box.querySelectorAll("button,textarea").forEach(z=>z.disabled=true);$("#go").textContent="正在批改……";
+      let r=null;try{r=await aiMark(x,a)}catch(e){}
+      busy=false;if(!here())return;
+      if(!r){self(a);return}
+      if(first===null&&!aiScore(x,r,a).full){first=a;firstM=r;form(a,r);box.scrollIntoView({block:"nearest"});return}
+      const sc=aiScore(x,r,a);
+      save(first===null?{a:a.slice(0,400),s:sc.s,ok:true,ai:pack(r)}:{a:first.slice(0,400),s:sc.s,ok:false,ai:pack(firstM),a2:a.slice(0,400),ai2:pack(r)});
+      done(a,r)}};
+  form("",null)}
 const tipLine=m=>({grad:`<p><b>很好！</b>连续答对两次，这题移出错题，3 天后再复习一次。</p>`,once:`<p>再答对一次，这题就会移出错题。</p>`,rev1:`<p>复习答对了！7 天后再复习一次。</p>`,rev2:`<p>复习完成，这题已经掌握了。</p>`,bad:`<p>这题已放进<b>错题</b>，以后还会出现。</p>`}[m]||"");
 function answerMcq(x,i){if(Q.done)return;Q.done=true;const ok=i===x.ans;
   document.querySelectorAll(".opt").forEach(b=>{b.disabled=true;const j=+b.dataset.i;if(j===x.ans)b.classList.add("right");else if(j===i)b.classList.add("wrong")});
@@ -218,26 +293,6 @@ function answerMcq(x,i){if(Q.done)return;Q.done=true;const ok=i===x.ans;
     ${x.note?`<p class="note2">${esc(x.note)}</p>`:""}
     ${x.why&&x.why.length?`<div class="why">${x.why.map((w,j)=>`<div class="${j===x.ans?"r":j===i?"x":""}"><b>（${j+1}）</b>${esc(w)}</div>`).join("")}</div>`:""}
     ${tipLine(m)}</div>${nextBtn()}`;afterAnswer(x)}
-function checkOpen(x){const a=$("#ans").value.trim();if(!a){$("#ans").focus();return}
-  $("#ans").readOnly=true;$("#go").disabled=true;
-  const found=x.pts.map(p=>(p.k||[]).some(k=>a.includes(k)));
-  const typos=(x.typos||[]).filter(t=>{try{return new RegExp(t.re).test(a)}catch(e){return false}}).map(t=>t.msg);
-  $("#fb").innerHTML=`<div class="fb info"><h3>对照要点，给自己打分</h3>
-    <p style="font-size:15px">网页先帮你找了一遍（绿框 = 你的答案里好像有）。请自己再看一次：写到了就打勾，没写到就不勾。</p>
-    <div class="chk">${x.pts.map((p,i)=>`<label class="${found[i]?"found":""}"><input type="checkbox" data-m="${p.m}"${found[i]?" checked":""}><span>${esc(p.t)}（${p.m} 分）</span></label>`).join("")}</div>
-    ${typos.length?`<p class="warn">注意错别字：${esc(typos.join("；"))}。写错字要扣 0.5 分。</p>`:""}
-    <div class="row"><button class="btn" id="done">打好分了</button></div></div><div id="res"></div>`;
-  $("#done").onclick=()=>{if(Q.done)return;Q.done=true;const boxes=[...document.querySelectorAll(".chk input")];
-    let s=boxes.reduce((n,b)=>n+(b.checked?+b.dataset.m:0),0);if(typos.length)s=Math.max(0,s-0.5);s=Math.round(s*2)/2;
-    boxes.forEach(b=>b.disabled=true);$("#done").disabled=true;const ok=s>=x.max;
-    if(ok)Q.score++;else Q.missed.push(x);
-    loadL();const list=L.ans[x.id]||(L.ans[x.id]=[]);list.push({t:Date.now(),a:a.slice(0,400),s,m:x.max});if(list.length>3)list.shift();
-    const m=record(x.id,ok);track.q(ok,x,"open");
-    $("#res").innerHTML=`<div class="fb ${ok?"ok":"no"}"><p class="score" style="font-size:24px">${s} / ${x.max} 分${ok?" · 满分！":""}</p>
-      <p><b>参考答案：</b>${esc(x.model)}</p>
-      ${x.his?`<div class="was">你在卷子上写的是：${esc(x.his)}${x.hisNote?`<br><span class="hint" style="font-size:14px">${esc(x.hisNote)}</span>`:""}</div>`:""}
-      ${x.tips&&x.tips.length?`<p><b>怎样写完整：</b></p><ol class="tips">${x.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>`:""}
-      ${tipLine(m)}</div>${nextBtn()}`;afterAnswer(x)}}
 const nextBtn=()=>`<div class="row" style="margin-top:12px"><button class="btn" id="next">${Q.k+1<Q.items.length?"下一题":"看成绩"}</button></div>`;
 function afterAnswer(x){$("#next").onclick=next;$("#next").focus({preventScroll:true});modes();
   $("#flagwrap").innerHTML=`<button class="flag" id="flagbtn">这题有问题？</button>`;$("#flagbtn").onclick=()=>flagForm(x)}
@@ -255,7 +310,7 @@ addEventListener("keydown",e=>{if(!Q||e.target.tagName==="TEXTAREA"||e.target.ta
 function flagForm(x){$("#flagwrap").innerHTML=`<div class="flagbox"><b>告诉爸爸妈妈这题哪里有问题</b>
   <select id="fr"><option>答案好像不对</option><option>别的答案也可以</option><option>题目看不懂</option><option>有错字</option><option>其他</option></select>
   <input type="text" id="fn" maxlength="200" placeholder="想说的话（可以不写）"><div class="row"><button class="btn ghost" id="fs">发送</button></div></div>`;
-  $("#fs").onclick=async()=>{const data={tab:TAB,set:SID,ch:CHNUM,id:x.id,src:x.src,reason:$("#fr").value,note:$("#fn").value.trim().slice(0,200),learner:LEARNER,at:new Date().toISOString(),status:"open"};
+  $("#fs").onclick=async()=>{const data={tab:TAB,set:SID,ch:CHNUM,id:x.id,src:x.src,reason:$("#fr").value,note:$("#fn").value.trim().slice(0,200),learner:LEARNER,at:new Date().toISOString(),status:"open",...(Q.last&&Q.items[Q.k]===x?{picked:String(Q.last.a||"").slice(0,400),...(Q.last.ai?{mark:Q.last.ai}:{})}:{})};
     try{if(!DB)throw 0;await DB.doc(`learner/flag-${Date.now().toString(36)}-${DEV}`,FLAG_CH).set(data);$("#flagwrap").innerHTML=`<p class="hint">已送出，家长会在看板里看到。谢谢！</p>`}
     catch(e){$("#flagwrap").innerHTML=`<p class="hint" style="color:var(--bad)">没有送出（没有连上网）。可以直接告诉爸爸妈妈：${esc(x.src)}。</p>`}}}
 

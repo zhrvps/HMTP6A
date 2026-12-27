@@ -95,6 +95,7 @@ details.day[open] .chev{transform:rotate(90deg)}
 .note.err{color:var(--bad)}
 .empty{color:var(--muted);text-align:center;padding:24px 8px}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.aim{list-style:none;margin:2px 0;padding:0;font-size:14px}.aim li.yes{color:var(--good,#1E8A4C)}.aim li.partly{color:#B7791F}.aim li.no{color:var(--bad,#C23B3B)}.aty{font-size:14px;color:var(--bad,#C23B3B)}
 .ppans,.ppflags{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:8px;font-size:15px}
 .ppflags button{font:inherit;font-size:13px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:2px 8px;cursor:pointer}
 </style>
@@ -330,6 +331,20 @@ function dayHTML(D,open){
 }
 
 // 试卷练习版块：两个标签；每组的时间（所选时间段）、题数、做过、错题、待复习；最近打字的答案；被标记的题。
+/* 开放题答案：他写的、AI 逐点批改、错别字和病句；改过一次的两次都显示。要点的名字从私人文件夹的 data.json 读（读不到就写“第几点”）。 */
+let PPD=null;async function loadPPD(){try{const r=await FAMILY.fetch("https://yezqrwjtwwhnuawmjeod.supabase.co/storage/v1/object/authenticated/papers/hmt/data.json");if(!r.ok)return;const d=await r.json(),m={};
+  Object.values(d).forEach(t=>(t.sets||[]).forEach(s=>(s.items||[]).forEach(x=>{m[x.id]=x})));PPD=m;if(ROWS&&ROWS.length)render()}catch(e){}}
+const AIR={yes:"✓",partly:"~",no:"✗"};
+function aiHTML(x,ai){if(!ai||!ai.r)return "";
+  return `<ul class="aim">${ai.r.map((r,i)=>`<li class="${esc(r)}">${AIR[r]||"?"} ${x&&x.pts&&x.pts[i]?esc(x.pts[i].t):"第 "+(i+1)+" 点"}${ai.n&&ai.n[i]?`<span class="small"> — ${esc(ai.n[i])}</span>`:""}</li>`).join("")}</ul>`
+   +(ai.mi?`<div class="small">和文章不符：${esc(ai.mi)}</div>`:"")
+   +((ai.ty||[]).length?`<div class="aty">错别字：${ai.ty.map(esc).join("；")}</div>`:"")
+   +((ai.gr||[]).length?`<div class="small">病句：${ai.gr.map(esc).join("；")}</div>`:"")}
+function ansHTML(a){const x=PPD&&PPD[a.k],d=new Date(a.t).toLocaleDateString("zh-CN",{month:"numeric",day:"numeric"});
+  const how=a.self?"自评":a.ai?"AI":"自评",res=a.ok===true?" · 第一次就写全":a.a2?" · 看了提示改过":"";
+  return `<li><span class="small">${PP[a.ch][1]} · ${esc(x?x.src:a.k)} · ${d} · ${how} ${a.s}/${a.m} 分${res}</span>
+    ${a.a2?`<div class="small">第一次写的：</div>`:""}<div>${esc(a.a)}</div>${aiHTML(x,a.ai)}
+    ${a.a2?`<div class="small">改过以后：</div><div>${esc(a.a2)}</div>${aiHTML(x,a.ai2)}`:""}</li>`}
 function ppHTML(inRange){
   const chs=Object.keys(PP).map(Number);
   const has=chs.some(ch=>PPROG[ch]||inRange.some(D=>D.pp&&D.pp.sets[ch]))||FLAGS.length;
@@ -350,10 +365,10 @@ function ppHTML(inRange){
   return `<section class="panel"><h2>试卷练习（练习时间、题数为最近 ${range} 天；做过、错题为目前累计）</h2>
     <div class="lsbar"><span class="seg" id="pptab" role="group" aria-label="普通华文 / 高级华文">${tabBtns}</span></div>
     <div class="tbl-wrap"><table class="lt"><thead><tr><th>组</th><th>练习时间</th><th>题数</th><th>做过</th><th>错题</th><th>今天要复习</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <h3 style="margin:14px 0 6px;font-size:16px">最近打字写的答案（开放题）</h3>
-    ${ans.length?`<ul class="ppans">${ans.slice(0,10).map(a=>`<li><span class="small">${PP[a.ch][1]} · ${esc(a.k)} · ${new Date(a.t).toLocaleDateString("zh-CN",{month:"numeric",day:"numeric"})} · 自评 ${a.s}/${a.m} 分</span><br>${esc(a.a)}</li>`).join("")}</ul>`:`<p class="note">还没有。</p>`}
+    <h3 style="margin:14px 0 6px;font-size:16px">最近打字写的答案（开放题，AI 批改）</h3>
+    ${ans.length?`<ul class="ppans">${ans.slice(0,15).map(ansHTML).join("")}</ul>`:`<p class="note">还没有。</p>`}
     <h3 style="margin:14px 0 6px;font-size:16px">被标记的题${fl.length?`（${fl.filter(r=>(r.data.status||"open")==="open").length} 道未处理）`:""}</h3>
-    ${fl.length?`<ul class="ppflags">${fl.map(r=>{const d=r.data;return `<li data-key="${esc(r.key)}" data-learner="${esc(r.learner)}"><b>${esc(d.src||d.id)}</b> <span class="small">（${esc(d.set||"")} · ${esc(d.learner||r.learner)} · ${esc(String(d.at||"").slice(5,10))}）</span><br>${esc(d.reason||"")}${d.note?"：“"+esc(d.note)+"”":""}
+    ${fl.length?`<ul class="ppflags">${fl.map(r=>{const d=r.data;return `<li data-key="${esc(r.key)}" data-learner="${esc(r.learner)}"><b>${esc(d.src||d.id)}</b> <span class="small">（${esc(d.set||"")} · ${esc(d.learner||r.learner)} · ${esc(String(d.at||"").slice(5,10))}）</span><br>${esc(d.reason||"")}${d.note?"：“"+esc(d.note)+"”":""}${d.picked?`<br><span class="small">他写的：</span>${esc(d.picked)}${aiHTML(PPD&&PPD[d.id],d.mark)}`:""}
       <br><span class="small">状态：<b>${st[d.status||"open"]||esc(d.status)}</b></span> <button type="button" data-fs="ok">答案没错</button> <button type="button" data-fs="fix">需要修改</button> <button type="button" data-fs="fixed">已修好</button></li>`}).join("")}</ul>`:`<p class="note">没有被标记的题。孩子在题目下面点“这题有问题？”就会出现在这里。</p>`}
   </section>`;
 }
@@ -385,7 +400,7 @@ $("#out").addEventListener("click",e=>{const b=e.target.closest("#pptab button")
 $("#out").addEventListener("toggle",e=>{if(e.target.id==="lssec"){lsOpen=e.target.open;saveView()}},true);
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(KIDS.length)render()},200)});
 // 只有家长登录才读数据（login.js 会挡住其他人，这里再确认一次）
-if(window.FAMILY&&FAMILY.name&&FAMILY.parent){syncRange();load()}
+if(window.FAMILY&&FAMILY.name&&FAMILY.parent){syncRange();load();loadPPD()}
 </script>
 </body>
 </html>
