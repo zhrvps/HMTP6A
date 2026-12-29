@@ -299,7 +299,7 @@ function afterAnswer(x){$("#next").onclick=next;$("#next").focus({preventScroll:
 function next(){Q.k++;if(Q.k<Q.items.length)render();else results()}
 function results(){track.round();flush();const {score,items,missed}=Q;const pct=score/items.length;
   $("#stage").innerHTML=`<div class="score">${score}/${items.length}</div><p style="margin:0">${pct===1?"全对！":pct>=.8?"非常好！":pct>=.5?"不错，继续加油！":"别灰心，多练几次就会了！"}</p>
-    ${missed.length?`<div><p style="margin:0 0 4px"><b>要再看看的</b></p><ul class="missed">${missed.map(x=>`<li>${esc(x.src)}（${esc(x.type)}）</li>`).join("")}</ul><p class="hint">这些已放进错题，连续答对两次才会移出。</p></div>`:""}
+    ${missed.length?`<div><p style="margin:0 0 4px"><b>要再看看的</b></p><ul class="missed">${missed.map(x=>{const q=String(x.stem||"").replace(/__(.+?)__/g,"【$1】").replace(/\s+/g," "),short=q.length>50?q.slice(0,50)+"……":q;return `<li><span class="hint" style="font-size:14px">${esc(x.src)}（${esc(x.type)}）</span><br>${esc(short)}${x.kind==="mcq"?`<br><b>答案：</b>${esc(String(x.opts[x.ans]).replace(/__/g,""))}`:""}</li>`}).join("")}</ul><p class="hint">这些已放进错题，连续答对两次才会移出。</p></div>`:""}
     <div class="row"><button class="btn" id="again">再来一轮</button>${missed.length?`<button class="btn ghost" id="redo">只练错的</button>`:""}</div>`;
   $("#again").onclick=start;if(missed.length)$("#redo").onclick=()=>{Q={items:shuffle(missed),k:0,score:0,missed:[],done:false};render()}}
 addEventListener("keydown",e=>{if(!Q||e.target.tagName==="TEXTAREA"||e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;const x=Q.items[Q.k];
