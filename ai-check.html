@@ -44,7 +44,8 @@ function show(){const rows=[];let n=0;
 await loadDone();show();
 $("#run").onclick=async()=>{$("#run").disabled=true;const todo=jobs.filter(j=>!done[`aic-${j.x.id}-${j.w}`]);let stop="";
   const one=async j=>{const k=`aic-${j.x.id}-${j.w}`;let r;
-    try{r=await FAMILY.fetch(SUPA+"/functions/v1/hmt-mark",{method:"POST",signal:AbortSignal.timeout(60000),headers:{"Content-Type":"application/json"},body:JSON.stringify({id:j.x.id,t:j.t})})}catch(e){return}
+    const c=new AbortController(),tm=setTimeout(()=>c.abort(),60000);   // 不用 AbortSignal 的 timeout 功能（iOS 14 没有）
+    try{r=await FAMILY.fetch(SUPA+"/functions/v1/hmt-mark",{method:"POST",signal:c.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({id:j.x.id,t:j.t})})}catch(e){return}finally{clearTimeout(tm)}
     if(r.status===429){stop="今天的 200 次用完了，明天再按一次接着做。";return}
     if(!r.ok)return;const res=await r.json();const data={id:j.x.id,src:j.x.src,w:j.w,t:j.t,res,at:new Date().toISOString()};done[k]=data;
     await FAMILY.fetch(SUPA+"/rest/v1/hmt_progress?on_conflict=learner,chapter,kind,key",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=minimal"},

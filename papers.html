@@ -230,10 +230,12 @@ function openHTML(x){return `<div id="obox"></div>`}
 const AIR={yes:["✓","写到了"],partly:["~","写到一部分"],no:["✗","漏了"]};
 async function aiMark(x,t){
   if(!FAM.fetch)throw new Error("no sign-in");
-  const r=await FAM.fetch(SUPA.url+"/functions/v1/hmt-mark",{method:"POST",signal:AbortSignal.timeout(45000),headers:{"Content-Type":"application/json"},body:JSON.stringify({id:x.id,t})});
-  if(!r.ok)throw new Error("error "+r.status);
-  const m=await r.json();if(!m||!Array.isArray(m.points)||m.points.length!==x.pts.length||m.points.some(p=>!AIR[p.r]))throw new Error("points");
-  return {points:m.points,mistake:m.mistake||"",typos:m.typos||[],grammar:m.grammar||[],tip:m.tip||""}}
+  const c=new AbortController(),tm=setTimeout(()=>c.abort(),45000);   // 不用 AbortSignal 的 timeout 功能：孩子的 iPad（iOS 14）没有
+  try{const r=await FAM.fetch(SUPA.url+"/functions/v1/hmt-mark",{method:"POST",signal:c.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({id:x.id,t})});
+    if(!r.ok)throw new Error("error "+r.status);
+    const m=await r.json();if(!m||!Array.isArray(m.points)||m.points.length!==x.pts.length||m.points.some(p=>!AIR[p.r]))throw new Error("points");
+    return {points:m.points,mistake:m.mistake||"",typos:m.typos||[],grammar:m.grammar||[],tip:m.tip||""}}
+  finally{clearTimeout(tm)}}
 const knownTypos=(x,a)=>(x.typos||[]).filter(t=>{try{return new RegExp(t.re).test(a)}catch(e){return false}}).map(t=>t.msg);
 const half=m=>Math.floor(m)/2;   // 写到一部分：这点的一半分（往下取到 0.5）
 function aiScore(x,m,a){const typo=m.typos.length>0||knownTypos(x,a).length>0;
