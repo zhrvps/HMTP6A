@@ -30,6 +30,7 @@ h1 mark{background:linear-gradient(transparent 55%,var(--hl) 55%);color:inherit}
 .sets{display:flex;gap:8px;flex-wrap:wrap}
 .sets a{border:1.5px solid var(--line);border-radius:999px;padding:3px 12px;background:var(--surface);color:var(--ink);text-decoration:none;font-size:15px}
 .sets a[aria-current="page"]{border-color:var(--blue);background:var(--blue-soft);color:var(--blue);font-weight:700}
+.sets .cnt{font-size:12px;color:var(--muted);font-weight:400}
 .sets .lab{font-size:13px;color:var(--muted);align-self:center;margin-right:-2px}
 .setinfo{font-size:15px;color:var(--muted);margin:0}
 .modes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -125,11 +126,21 @@ const LSget=k=>{try{return localStorage.getItem(k)}catch(e){return null}},LSset=
 const P=new URLSearchParams(location.search);
 let TAB=P.get("t");if(!TABS[TAB])TAB=LSget("hmt-paper-tab");if(!TABS[TAB])TAB="CL";LSset("hmt-paper-tab",TAB);
 const KEY=TABS[TAB].key,SETS=(D[TAB]&&D[TAB].sets)||[];
-let SID=P.get("s");if(!SETS.some(s=>s.id===SID))SID=LSget(KEY+"-set");if(!SETS.some(s=>s.id===SID))SID=SETS.length?SETS[0].id:"";LSset(KEY+"-set",SID);
-const SET=SETS.find(s=>s.id===SID)||{id:"",ch:0,name:"",items:[]};
-const CHNUM=SET.ch;const ITEMS=SET.items||[];
-window.HMT_PP={TAB,SID,CHNUM,n:ITEMS.length}; /* 测试用 */
-document.title=`试卷练习 · ${TABS[TAB].name}${SET.id?" · "+SET.id:""}`;
+/* 按主题练习（12-30 家长要求，不分卷子）：题型 → 主题，和看板的 PT_TOPIC 一样。原卷的题和新题混在一起。
+   进度还是按题目原来的组存（章节 631–644 / 661–673，key = 题号），所以旧进度、看板都不变。 */
+const PT_TOPIC={CL:{词语:"词语和成语",成语:"词语和成语",拼音:"词语和成语",错别字:"错别字和字形",字形:"错别字和字形",句子:"句子和关联词",关联词:"句子和关联词",短文填空:"短文填空",完成对话:"完成对话",阅读选择:"阅读理解选择题",实用文:"实用文",开放题:"阅读理解开放题"},
+  HCL:{字词改正:"字词改正",综合填空:"综合填空",错别字:"错别字",开放题:"阅读理解开放题"}};
+const PT_ORDER={CL:["词语和成语","错别字和字形","句子和关联词","短文填空","完成对话","阅读理解选择题","实用文","阅读理解开放题"],HCL:["字词改正","综合填空","错别字","阅读理解开放题"]};
+const ALLI=[];SETS.forEach(st=>(st.items||[]).forEach(x=>ALLI.push({...x,sid:st.id,sch:st.ch})));
+const topicOf=x=>(PT_TOPIC[TAB]||{})[x.type]||"其他";
+const TOPICS=(PT_ORDER[TAB]||[]).filter(n=>ALLI.some(x=>topicOf(x)===n));if(ALLI.some(x=>topicOf(x)==="其他"))TOPICS.push("其他");
+let TOP=P.get("p");
+if(!TOPICS.includes(TOP)&&P.get("s")){const st=SETS.find(z=>z.id===P.get("s"));if(st&&st.items&&st.items.length)TOP=topicOf({type:st.items[0].type})}   /* 旧网址 ?s=S1 */
+if(!TOPICS.includes(TOP))TOP=LSget(KEY+"-topic");if(!TOPICS.includes(TOP))TOP=TOPICS[0]||"";LSset(KEY+"-topic",TOP);
+const ITEMS=ALLI.filter(x=>topicOf(x)===TOP),byId={};ITEMS.forEach(x=>{byId[x.id]=x});
+const TSETS=SETS.filter(st=>ITEMS.some(x=>x.sid===st.id)),chOf=sid=>(SETS.find(z=>z.id===sid)||{}).ch||0,nOf=sid=>((SETS.find(z=>z.id===sid)||{}).items||[]).length;
+window.HMT_PP={TAB,TOP,n:ITEMS.length,sets:TSETS.map(z=>z.id)}; /* 测试用 */
+document.title=`试卷练习 · ${TABS[TAB].name}${TOP?" · "+TOP:""}`;
 
 /* ---------- Supabase（和词语练习同一张表 hmt_progress） ---------- */
 const SUPA={url:"https://yezqrwjtwwhnuawmjeod.supabase.co",key:"sb_publishable_HTl05cHUNd1LJ_-ai8GaAw_oXjk-NCT"};
@@ -145,37 +156,38 @@ function supaDB(learner,ch){
 
 /* ---------- 进度：题目、错题、间隔复习 ---------- */
 const DAY=864e5,ROUND=20,MIX_AT=10,MIX_TRICKY=6,GRADUATE=2;
-const LKEY=`${KEY}-${SID}-learner-${LEARNER.toLowerCase()}`;
-let L={seen:{},tricky:[],ans:{},updatedAt:0};
-const loadL=()=>{try{const s=JSON.parse(LSget(LKEY)||"null");if(s&&s.seen){L=s;L.ans=L.ans||{};L.tricky=L.tricky||[]}}catch(e){}};loadL();
-let learnerDirty=false;
-const saveL=()=>{L.updatedAt=Date.now();learnerDirty=true;LSset(LKEY,JSON.stringify(L));scheduleSave()};
-const isTricky=k=>L.tricky.includes(k);
-const lastAsked=k=>(L.seen[k]&&L.seen[k].last)||0;
-const isDue=k=>{const s=L.seen[k];return !!(s&&s.d&&s.d<=Date.now()&&!isTricky(k))};
+const LK=sid=>`${KEY}-${sid}-learner-${LEARNER.toLowerCase()}`;
+const LS={},blankL=()=>({seen:{},tricky:[],ans:{},updatedAt:0});
+const loadSet=sid=>{let l=blankL();try{const v=JSON.parse(LSget(LK(sid))||"null");if(v&&v.seen){l=v;l.ans=l.ans||{};l.tricky=l.tricky||[]}}catch(e){}LS[sid]=l;return l};
+TSETS.forEach(z=>loadSet(z.id));
+const Lk=k=>{const x=byId[k];return x?(LS[x.sid]||loadSet(x.sid)):blankL()};
+const dirtyL=new Set();
+const saveSet=sid=>{const l=LS[sid];l.updatedAt=Date.now();dirtyL.add(sid);LSset(LK(sid),JSON.stringify(l));scheduleSave()};
+const seenOf=k=>Lk(k).seen[k];
+const isTricky=k=>Lk(k).tricky.includes(k);
+const lastAsked=k=>(seenOf(k)&&seenOf(k).last)||0;
+const isDue=k=>{const v=seenOf(k);return !!(v&&v.d&&v.d<=Date.now()&&!isTricky(k))};
 /* 答错 → 错题；错题连续答对 2 次 → 移出错题，3 天后复习；复习答对 → 再 7 天后复习；之后不再安排。复习答错 → 回到错题。 */
-function record(k,ok){loadL();const s=L.seen[k]||(L.seen[k]={n:0,ok:0,streak:0,last:0,d:0,g:0});const now=Date.now();let msg="";
+function record(k,ok){const x=byId[k],L=loadSet(x.sid);const s=L.seen[k]||(L.seen[k]={n:0,ok:0,streak:0,last:0,d:0,g:0});const now=Date.now();let msg="";
   const wasDue=s.d&&s.d<=now;s.n++;s.last=now;
   if(ok){s.ok++;s.streak++;
     if(isTricky(k)){if(s.streak>=GRADUATE){L.tricky=L.tricky.filter(x=>x!==k);s.g=1;s.d=now+3*DAY;msg="grad"}else msg="once"}
     else if(wasDue){if(s.g===1){s.g=2;s.d=now+7*DAY;msg="rev1"}else{s.g=3;s.d=0;msg="rev2"}}}
   else{s.streak=0;s.g=0;s.d=0;if(!isTricky(k))L.tricky.push(k);msg="bad"}
-  saveL();return msg}
+  saveSet(x.sid);return msg}
 
 /* ---------- 题型筛选（M 组）、练习方式 ---------- */
-const TYPES=[...new Set(ITEMS.map(x=>x.type))];
-let TYPE=LSget(`${KEY}-${SID}-type`)||"";if(TYPE&&!TYPES.includes(TYPE))TYPE="";
 let MODE="round";
-const pool=()=>ITEMS.filter(x=>!TYPE||x.type===TYPE);
-function counts(){const p=pool();return{all:p.length,fresh:p.filter(x=>!L.seen[x.id]).length,tricky:p.filter(x=>isTricky(x.id)).length,due:p.filter(x=>isDue(x.id)).length}}
+const pool=()=>ITEMS;
+function counts(){const p=pool();return{all:p.length,fresh:p.filter(x=>!seenOf(x.id)).length,tricky:p.filter(x=>isTricky(x.id)).length,due:p.filter(x=>isDue(x.id)).length}}
 function buildRound(){const all=pool();const trk=all.filter(x=>isTricky(x.id)).sort((a,b)=>lastAsked(a.id)-lastAsked(b.id));
   if(MODE==="tricky")return trk;                     /* 只做错题：一次全部 */
   if(MODE==="review")return shuffle(all.filter(x=>isDue(x.id)));
-  const fresh=shuffle(all.filter(x=>!L.seen[x.id]));
+  const fresh=shuffle(all.filter(x=>!seenOf(x.id)));
   if(MODE==="new")return fresh.slice(0,ROUND);
   const pick=[],add=l=>{for(const x of l){if(pick.length>=ROUND)break;if(!pick.includes(x))pick.push(x)}};
   if(trk.length>MIX_AT)add(trk.slice(0,MIX_TRICKY));
-  add(fresh);add(trk);add(all.filter(x=>L.seen[x.id]&&!isTricky(x.id)).sort((a,b)=>lastAsked(a.id)-lastAsked(b.id)));
+  add(fresh);add(trk);add(all.filter(x=>seenOf(x.id)&&!isTricky(x.id)).sort((a,b)=>lastAsked(a.id)-lastAsked(b.id)));
   return shuffle(pick)}
 
 /* ---------- 页面头部 ---------- */
@@ -183,17 +195,16 @@ function header(){
   $("#who").innerHTML=LEARNER?`正在练习：<b>${esc(LEARNER)}</b> · <button id="chg">换账号</button>`:"";
   if(LEARNER)$("#chg").onclick=()=>FAM.signOut();
   $("#tabs").innerHTML=Object.entries(TABS).map(([t,o])=>`<a href="?t=${t}" ${t===TAB?'aria-current="page"':""}>${o.name}</a>`).join("");
-  const M=SETS.filter(s=>s.id[0]==="M"),S=SETS.filter(s=>s.id[0]==="S");
-  const chip=s=>`<a href="?t=${TAB}&s=${s.id}" ${s.id===SID?'aria-current="page"':""} title="${esc(s.name)}">${s.id} ${esc(s.short||s.name)}</a>`;
-  $("#sets").innerHTML=(M.length?`<span class="lab">我的错题</span>${M.map(chip).join("")}`:"")+(S.length?`<span class="lab" style="margin-left:6px">专项练习</span>${S.map(chip).join("")}`:"");
-  $("#setinfo").textContent=SET.id?`${SET.id} ${SET.name}${SET.desc?" · "+SET.desc:""} · 共 ${ITEMS.length} 题`:"这个标签还没有题目。";
+  $("#sets").innerHTML=`<span class="lab">主题</span>`+TOPICS.map(n=>`<a href="?t=${TAB}&p=${encodeURIComponent(n)}" ${n===TOP?'aria-current="page"':""}>${esc(n)} <span class="cnt">${ALLI.filter(x=>topicOf(x)===n).length}</span></a>`).join("");
+  const ori=ITEMS.filter(x=>x.sid[0]==="M").length;
+  $("#setinfo").textContent=TOP?`${TOP} · 共 ${ITEMS.length} 题（卷子上的题 ${ori}，新出的题 ${ITEMS.length-ori}）`:"这个标签还没有题目。";
   modes()}
-function modes(){if(!SET.id){$("#modes").innerHTML="";return}const c=counts();
+function modes(){if(!TOP){$("#modes").innerHTML="";return}const c=counts();
   const b=(m,t)=>`<button data-m="${m}" aria-pressed="${MODE===m}">${t}</button>`;
   $("#modes").innerHTML=b("round",`下一轮（${Math.min(ROUND,c.all)}题）`)+b("new",`只做新题（${c.fresh}）`)+b("tricky",`只做错题（${c.tricky}）`)+b("review",`今天要复习（${c.due}）`)
-    +(SET.id[0]==="M"&&TYPES.length>1?`<select id="type" aria-label="题型"><option value="">全部题型</option>${TYPES.map(t=>`<option${t===TYPE?" selected":""}>${esc(t)}</option>`).join("")}</select>`:"");
+    ;
   document.querySelectorAll("#modes button").forEach(x=>x.onclick=()=>{MODE=x.dataset.m;start()});
-  const ts=$("#type");if(ts)ts.onchange=()=>{TYPE=ts.value;LSset(`${KEY}-${SID}-type`,TYPE);start()}}
+  }
 
 /* ---------- 题目 ---------- */
 const fmtStem=s=>esc(s).replace(/__(.+?)__/g,"<u>$1</u>").replace(/\n/g,"<br>");
@@ -236,7 +247,7 @@ function checkOpen(x){
   const box=$("#obox"),q=Q.items[Q.k],here=()=>document.body.contains(box)&&Q.items[Q.k]===q&&!Q.done;
   let first=null,firstM=null,busy=false;
   const mine=(t,lab="你写的")=>`<p class="ask">${lab}</p><p class="mytext">${esc(t)}</p>`;
-  const save=e=>{loadL();const list=L.ans[x.id]||(L.ans[x.id]=[]);list.push({t:Date.now(),m:x.max,...e});if(list.length>3)list.shift();saveL()};
+  const save=e=>{const L=loadSet(x.sid);const list=L.ans[x.id]||(L.ans[x.id]=[]);list.push({t:Date.now(),m:x.max,...e});if(list.length>3)list.shift();saveSet(x.sid)};
   const pack=(m)=>({r:m.points.map(p=>p.r),n:m.points.map(p=>String(p.note||"").slice(0,80)),ty:m.typos,gr:m.grammar,mi:String(m.mistake||"").slice(0,120)});
   const finish=(ok,s,body)=>{Q.done=true;if(ok)Q.score++;else Q.missed.push(x);const mm=record(x.id,ok);track.q(ok,x,"open");
     $("#fb").innerHTML=`<div class="fb ${ok?"ok":"no"}"><p class="score" style="font-size:24px">${s} / ${x.max} 分${ok?" · 第一次就写全了！":first!==null&&s>=x.max?" · 看了提示才写全":""}</p>${body}
@@ -310,44 +321,47 @@ addEventListener("keydown",e=>{if(!Q||e.target.tagName==="TEXTAREA"||e.target.ta
 function flagForm(x){$("#flagwrap").innerHTML=`<div class="flagbox"><b>告诉爸爸妈妈这题哪里有问题</b>
   <select id="fr"><option>答案好像不对</option><option>别的答案也可以</option><option>题目看不懂</option><option>有错字</option><option>其他</option></select>
   <input type="text" id="fn" maxlength="200" placeholder="想说的话（可以不写）"><div class="row"><button class="btn ghost" id="fs">发送</button></div></div>`;
-  $("#fs").onclick=async()=>{const data={tab:TAB,set:SID,ch:CHNUM,id:x.id,src:x.src,reason:$("#fr").value,note:$("#fn").value.trim().slice(0,200),learner:LEARNER,at:new Date().toISOString(),status:"open",...(Q.last&&Q.items[Q.k]===x?{picked:String(Q.last.a||"").slice(0,400),...(Q.last.pick!=null?{pick:Q.last.pick}:{}),...(Q.last.ai?{mark:Q.last.ai}:{})}:{})};
+  $("#fs").onclick=async()=>{const data={tab:TAB,set:x.sid,ch:x.sch,topic:TOP,id:x.id,src:x.src,reason:$("#fr").value,note:$("#fn").value.trim().slice(0,200),learner:LEARNER,at:new Date().toISOString(),status:"open",...(Q.last&&Q.items[Q.k]===x?{picked:String(Q.last.a||"").slice(0,400),...(Q.last.pick!=null?{pick:Q.last.pick}:{}),...(Q.last.ai?{mark:Q.last.ai}:{})}:{})};
     try{if(!DB)throw 0;await DB.doc(`learner/flag-${Date.now().toString(36)}-${DEV}`,FLAG_CH).set(data);$("#flagwrap").innerHTML=`<p class="hint">已送出，家长会在看板里看到。谢谢！</p>`}
     catch(e){$("#flagwrap").innerHTML=`<p class="hint" style="color:var(--bad)">没有送出（没有连上网）。可以直接告诉爸爸妈妈：${esc(x.src)}。</p>`}}}
 
 /* ---------- 练习时间和题数（同词语练习的记录格式） ---------- */
-const UKEY=`${KEY}-${SID}-usage-${LEARNER.toLowerCase()}`;
+const UK=sid=>`${KEY}-${sid}-usage-${LEARNER.toLowerCase()}`;
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
-let U={days:{}};const loadU=()=>{try{const x=JSON.parse(LSget(UKEY)||"null");if(x&&x.days)U=x}catch(e){}};loadU();
+/* 时间和题数记在当时那道题原来的组里（看板按组统计时间） */
+const US={};const loadU=sid=>{let u={days:{}};try{const v=JSON.parse(LSget(UK(sid))||"null");if(v&&v.days)u=v}catch(e){}US[sid]=u;return u};
 let DEV=LSget("vocab-device")||"";if(!DEV){DEV=Math.random().toString(36).slice(2,10);LSset("vocab-device",DEV)}
-const day=(k=today())=>{loadU();return U.days[k]||(U.days[k]={questions:0,correct:0,cards:0,quizzes:0,seconds:0,missed:[]})};
-const saveU=()=>LSset(UKEY,JSON.stringify(U));
-let DB=null,dirty=false,writing=false,pendingSave=false,saveTimer=null,saveState="checking",saveErr="",savedAt=null;
+const curSid=()=>{const x=Q&&Q.items&&Q.items[Math.min(Q.k,Q.items.length-1)];return x?x.sid:(TSETS[0]&&TSETS[0].id)};
+const day=(k=today(),sid=curSid())=>{const u=loadU(sid);return u.days[k]||(u.days[k]={questions:0,correct:0,cards:0,quizzes:0,seconds:0,missed:[]})};
+const saveU=(sid=curSid())=>LSset(UK(sid),JSON.stringify(US[sid]||loadU(sid)));
+let DB=null,dirtyU=new Set(),writing=false,pendingSave=false,saveTimer=null,saveState="checking",saveErr="",savedAt=null;
 const track={
-  q(ok,x,kind){const d=day();d.questions++;if(ok)d.correct++;const md=d.md||(d.md={});const m=md[kind]||(md[kind]={q:0,c:0});m.q++;if(ok)m.c++;
-    if(!ok){const lab=x.src.replace(/^\d{4} P\d /,"");if(!d.missed.includes(lab)){d.missed.push(lab);if(d.missed.length>60)d.missed.shift()}}saveU();dirty=true;scheduleSave()},
-  round(){day().quizzes++;saveU();dirty=true}};
+  q(ok,x,kind){const d=day(today(),x.sid);d.questions++;if(ok)d.correct++;const md=d.md||(d.md={});const m=md[kind]||(md[kind]={q:0,c:0});m.q++;if(ok)m.c++;
+    if(!ok){const lab=x.src.replace(/^\d{4} P\d /,"");if(!d.missed.includes(lab)){d.missed.push(lab);if(d.missed.length>60)d.missed.shift()}}saveU(x.sid);dirtyU.add(x.sid);scheduleSave()},
+  round(){const sid=curSid();day(today(),sid).quizzes++;saveU(sid);dirtyU.add(sid)}};
 const IDLE=90000,SESS_GAP=600000,STEP_MAX=120000,TABID=Date.now().toString(36)+Math.random().toString(36).slice(2,6),r1=x=>Math.round(x*10)/10;
 let lastAct=Date.now(),lastT=Date.now(),onScreen=document.visibilityState==="visible",sess=null,sessN=0;
-function accrue(){const now=Date.now(),from=lastT;lastT=now;if(!onScreen||now<=from||!SET.id||!LEARNER)return;const step=now-from;if(step>STEP_MAX)return;
+function accrue(){const now=Date.now(),from=lastT;lastT=now;if(!onScreen||now<=from||!TOP||!LEARNER)return;const step=now-from;if(step>STEP_MAX)return;
   const act=Math.max(0,Math.min(now,lastAct+IDLE)-from)/1000,vis=step/1000;
   if(!sess||from-sess.b>SESS_GAP)sess={id:TABID+"-"+(++sessN),a:from,b:now};else sess.b=now;
-  const d=day();d.seconds=r1((d.seconds||0)+act);d.vis=r1((d.vis||0)+vis);
+  const sid=curSid(),d=day(today(),sid);d.seconds=r1((d.seconds||0)+act);d.vis=r1((d.vis||0)+vis);
   const ss=d.sess||(d.sess=[]);let e=ss.find(x=>x.id===sess.id);if(!e){e={id:sess.id,a:sess.a,b:now,act:0,vis:0};ss.push(e);if(ss.length>40)ss.shift()}
-  e.b=now;e.act=r1(e.act+act);e.vis=r1(e.vis+vis);saveU();dirty=true}
+  e.b=now;e.act=r1(e.act+act);e.vis=r1(e.vis+vis);saveU(sid);dirtyU.add(sid)}
 ["pointerdown","keydown","scroll","input"].forEach(ev=>addEventListener(ev,()=>{accrue();lastAct=Date.now()},{passive:true,capture:true}));
 setInterval(accrue,5000);
 function saveNote(){const el=$("#saveNote");const t=savedAt?savedAt.toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}):"";el.className="savenote "+saveState;
   el.textContent=saveState==="checking"?"":saveState==="local"?"进度只保存在这台设备上。":saveState==="saving"?`正在保存 ${LEARNER} 的进度……`:saveState==="saved"?`进度已保存（${LEARNER}，${t}）`:saveState==="ready"?`正在练习：${LEARNER}，进度会保存在网上。`:`保存失败（${saveErr}）。进度先留在这台设备上，15 秒后会自动重试。`}
 function scheduleSave(){if(!DB)return;clearTimeout(saveTimer);saveTimer=setTimeout(flush,1000)}
-const writeDay=(k,d)=>DB.doc("usage/"+k+"_"+DEV).set({date:k,device:DEV,chapter:CHNUM,questions:d.questions,correct:d.correct,cards:0,quizzes:d.quizzes,seconds:d.seconds,vis:d.vis||0,sess:(d.sess||[]).map(({a,b,act,vis})=>({a,b,act,vis})),ls:{},md:d.md||{},missed:(d.missed||[]).slice(-60),pp:{tab:TAB,set:SID},updatedAt:new Date().toISOString()});
-const unsentDays=()=>{loadU();const t=today(),lim=new Date(Date.now()-7*DAY).toISOString().slice(0,10);return Object.keys(U.days).filter(k=>k<t&&k>=lim&&!(U.synced&&U.synced[k]))};
-async function flush(){if(!DB)return;if(writing){pendingSave=true;return}if(!learnerDirty&&!dirty)return;
+const writeDay=(k,d,sid)=>DB.doc("usage/"+k+"_"+DEV,chOf(sid)).set({date:k,device:DEV,chapter:chOf(sid),questions:d.questions,correct:d.correct,cards:0,quizzes:d.quizzes,seconds:d.seconds,vis:d.vis||0,sess:(d.sess||[]).map(({a,b,act,vis})=>({a,b,act,vis})),ls:{},md:d.md||{},missed:(d.missed||[]).slice(-60),pp:{tab:TAB,set:sid,topic:TOP},updatedAt:new Date().toISOString()});
+const unsentDays=sid=>{const u=loadU(sid),t=today(),lim=new Date(Date.now()-7*DAY).toISOString().slice(0,10);return Object.keys(u.days).filter(k=>k<t&&k>=lim&&!(u.synced&&u.synced[k]))};
+async function flush(){if(!DB)return;if(writing){pendingSave=true;return}
+  const un=TSETS.map(z=>z.id).filter(sid=>unsentDays(sid).length);if(!dirtyL.size&&!dirtyU.size&&!un.length)return;
   writing=true;pendingSave=false;saveState="saving";saveNote();const errs=[];
-  if(dirty){dirty=false;const k=today();try{await writeDay(k,day(k))}catch(e){dirty=true;errs.push("每天的记录："+((e&&(e.code||e.message))||"unknown"))}}
-  for(const k of unsentDays()){try{await writeDay(k,day(k));loadU();(U.synced||(U.synced={}))[k]=1;saveU()}catch(e){}}
-  if(learnerDirty){learnerDirty=false;loadL();
-    try{await DB.doc("learner/main").set({items:Object.entries(L.seen).map(([k,v])=>({k,n:v.n||0,o:v.ok||0,s:v.streak||0,t:v.last||0,d:v.d||0,g:v.g||0})),tricky:L.tricky,ans:L.ans,tab:TAB,set:SID,total:ITEMS.length,updatedAt:L.updatedAt||Date.now()})}
-    catch(e){learnerDirty=true;errs.push("题目进度："+((e&&(e.code||e.message))||"unknown"))}}
+  for(const sid of [...dirtyU]){dirtyU.delete(sid);const k=today();try{await writeDay(k,day(k,sid),sid)}catch(e){dirtyU.add(sid);errs.push("每天的记录："+((e&&(e.code||e.message))||"unknown"));break}}
+  for(const sid of un)for(const k of unsentDays(sid)){try{await writeDay(k,day(k,sid),sid);const u=loadU(sid);(u.synced||(u.synced={}))[k]=1;saveU(sid)}catch(e){}}
+  for(const sid of [...dirtyL]){dirtyL.delete(sid);const L=loadSet(sid);
+    try{await DB.doc("learner/main",chOf(sid)).set({items:Object.entries(L.seen).map(([k,v])=>({k,n:v.n||0,o:v.ok||0,s:v.streak||0,t:v.last||0,d:v.d||0,g:v.g||0})),tricky:L.tricky,ans:L.ans,tab:TAB,set:sid,total:nOf(sid),updatedAt:L.updatedAt||Date.now()})}
+    catch(e){dirtyL.add(sid);errs.push("题目进度："+((e&&(e.code||e.message))||"unknown"));break}}
   if(errs.length){saveState="error";saveErr=errs.join("；");setTimeout(flush,15000)}else{saveState="saved";savedAt=new Date();saveErr=""}
   writing=false;saveNote();if(pendingSave)flush()}
 document.addEventListener("visibilitychange",()=>{accrue();onScreen=document.visibilityState==="visible";lastT=Date.now();if(onScreen)lastAct=Date.now();else flush()});
@@ -355,12 +369,14 @@ addEventListener("pagehide",()=>{accrue();flush()});
 
 /* ---------- 开始 ---------- */
 if(LEARNER){header();
-start();if(SET.id){DB=supaDB(LEARNER,CHNUM);saveState="ready";
-  (async()=>{try{const s=await DB.doc("learner/main").get();const r=s.exists?s.data():null;
-    if(r&&Array.isArray(r.items)&&(r.updatedAt||0)>(L.updatedAt||0)){const seen={};r.items.forEach(it=>{if(it&&it.k)seen[it.k]={n:it.n,ok:it.o,streak:it.s,last:it.t,d:it.d||0,g:it.g||0}});
-      L={seen,tricky:r.tricky||[],ans:r.ans||{},updatedAt:r.updatedAt};LSset(LKEY,JSON.stringify(L));if(!Q||(Q.k===0&&!Q.done))start();else modes()}
-    else if(L.updatedAt)learnerDirty=true}catch(e){}
-    const dd=day();if(dd.questions||dd.seconds)dirty=true;if(unsentDays().length)dirty=true;flush()})()}}
+start();if(TOP){DB=supaDB(LEARNER,0);saveState="ready";
+  (async()=>{let changed=false;
+    await Promise.all(TSETS.map(async z=>{try{const g=await DB.doc("learner/main",z.ch).get();const r=g.exists?g.data():null;const L=loadSet(z.id);
+      if(r&&Array.isArray(r.items)&&(r.updatedAt||0)>(L.updatedAt||0)){const seen={};r.items.forEach(it=>{if(it&&it.k)seen[it.k]={n:it.n,ok:it.o,streak:it.s,last:it.t,d:it.d||0,g:it.g||0}});
+        LS[z.id]={seen,tricky:r.tricky||[],ans:r.ans||{},updatedAt:r.updatedAt};LSset(LK(z.id),JSON.stringify(LS[z.id]));changed=true}
+      else if(L.updatedAt)dirtyL.add(z.id)}catch(e){}}));
+    if(changed){if(!Q||(Q.k===0&&!Q.done))start();else modes()}
+    TSETS.forEach(z=>{const dd=day(today(),z.id);if(dd.questions||dd.seconds)dirtyU.add(z.id)});flush()})()}}
 saveNote();
 })();
 </script>
