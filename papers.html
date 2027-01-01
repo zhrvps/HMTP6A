@@ -30,6 +30,7 @@ h1 mark{background:linear-gradient(transparent 55%,var(--hl) 55%);color:inherit}
 .sets{display:flex;gap:8px;flex-wrap:wrap}
 .sets a{border:1.5px solid var(--line);border-radius:999px;padding:3px 12px;background:var(--surface);color:var(--ink);text-decoration:none;font-size:15px}
 .sets a[aria-current="page"]{border-color:var(--blue);background:var(--blue-soft);color:var(--blue);font-weight:700}
+.fixrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.fixrow input{font:inherit;font-size:24px;width:7em;max-width:100%;padding:6px 10px;border:2px solid var(--line);border-radius:10px;letter-spacing:.2em}
 .sets .cnt{font-size:12px;color:var(--muted);font-weight:400}
 .sets .lab{font-size:13px;color:var(--muted);align-self:center;margin-right:-2px}
 .setinfo{font-size:15px;color:var(--muted);margin:0}
@@ -219,11 +220,23 @@ function render(){const x=Q.items[Q.k];Q.done=false;Q.last=null;
   $("#stage").innerHTML=`<div class="meta"><span>第 ${Q.k+1} / ${Q.items.length} 题 · ${esc(x.type)}</span><span>得分 ${Q.score}${isTricky(x.id)?" · 错题":""}</span></div>
     <div class="progress"><i style="width:${Math.round(Q.k/Q.items.length*100)}%"></i></div>
     <div class="src"><b>${esc(x.src)}</b> · ${esc(x.sec||"")}</div>${passageHTML(x)}
-    <p class="stem">${fmtStem(x.stem)}</p>`+(x.kind==="open"?openHTML(x):mcqHTML(x))+`<div id="fb"></div><div id="flagwrap"></div>`;pics();
+    <p class="stem">${fmtStem(x.stem)}</p>`+(x.kind==="open"?openHTML(x):x.kind==="fix"?fixHTML(x):mcqHTML(x))+`<div id="fb"></div><div id="flagwrap"></div>`;pics();
   if(x.kind==="open")checkOpen(x);
+  else if(x.kind==="fix")checkFix(x);
   else document.querySelectorAll(".opt").forEach(b=>b.onclick=()=>answerMcq(x,+b.dataset.i))}
 function mcqHTML(x){return (x.ask?`<p class="ask">${esc(x.ask)}</p>`:"")+`<div class="opts">${x.opts.map((o,i)=>`<button class="opt" data-i="${i}"><span class="n">（${i+1}）</span><span>${fmtStem(o)}</span></button>`).join("")}</div><p class="hint">键盘：按 1–${x.opts.length} 选答案，按 Enter 下一题。</p>`}
 function openHTML(x){return `<div id="obox"></div>`}
+/* ---------- 字词改正（高级华文）：和考试一样，自己写出正确的字或词语，网页直接判断 ---------- */
+function fixHTML(x){return `<p class="ask">${esc(x.ask||"把正确的字写出来：")}</p><div class="fixrow"><input id="fixin" type="text" maxlength="${Math.max(4,x.fix.length+2)}" autocomplete="off" autocapitalize="off" spellcheck="false" lang="zh" aria-label="写出正确的字" placeholder="${"□".repeat(x.fix.length)}"><button class="btn" id="fixgo">提交</button><button class="btn ghost" id="fixskip">我不知道</button></div><p class="hint" id="fixmsg" role="status"></p>`}
+const clean=t=>String(t||"").replace(/[\s（）()【】“”"'，。、．.,!！?？：:；;]/g,"");
+function checkFix(x){const inp=$("#fixin");inp.focus({preventScroll:true});
+  const go=give=>{if(Q.done)return;const a=clean(inp.value);if(!give&&!a){$("#fixmsg").textContent="先写出正确的字。";inp.focus();return}
+    Q.done=true;const ok=!give&&(a===x.fix||(x.alt||[]).includes(a));Q.last={a:give?"":a};inp.disabled=true;document.querySelectorAll(".fixrow button").forEach(b=>b.disabled=true);
+    if(ok)Q.score++;else Q.missed.push(x);const m=record(x.id,ok);track.q(ok,x,"fix");
+    $("#fb").innerHTML=`<div class="fb ${ok?"ok":"no"}"><h3>${ok?"写对了！":give?`正确的是：${esc(x.fix)}`:`不对，正确的是：${esc(x.fix)}`}</h3>
+      ${!ok&&a?`<p>你写的是：${esc(a)}</p>`:""}${x.his?`<div class="was">卷子上：${esc(x.his)}</div>`:""}
+      ${x.expl?`<p>${esc(x.expl)}</p>`:""}${x.note?`<p class="note2">${esc(x.note)}</p>`:""}${tipLine(m)}</div>${nextBtn()}`;afterAnswer(x)};
+  $("#fixgo").onclick=()=>go(false);$("#fixskip").onclick=()=>go(true);inp.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();go(false)}})}
 /* ---------- 开放题：先写，AI 逐点批（写到了 / 写到一部分 / 漏了）和提示，不给答案；改一次再批，然后看参考答案。
    第一次就满分（要点全写到、没有错别字）才算对；看了提示才写全的留在错题里。错别字（AI 找到的，或题目里记下的常见错别字）扣 0.5 分。
    AI 批改：Supabase Edge Function hmt-mark（HMTP6A-src/supabase/hmt-mark.ts）。连不上时，用关键词打勾，自己核对。 ---------- */
@@ -312,7 +325,7 @@ function afterAnswer(x){$("#next").onclick=next;$("#next").focus({preventScroll:
 function next(){Q.k++;if(Q.k<Q.items.length)render();else results()}
 function results(){track.round();flush();const {score,items,missed}=Q;const pct=score/items.length;
   $("#stage").innerHTML=`<div class="score">${score}/${items.length}</div><p style="margin:0">${pct===1?"全对！":pct>=.8?"非常好！":pct>=.5?"不错，继续加油！":"别灰心，多练几次就会了！"}</p>
-    ${missed.length?`<div><p style="margin:0 0 4px"><b>要再看看的</b></p><ul class="missed">${missed.map(x=>{const q=String(x.stem||"").replace(/__(.+?)__/g,"【$1】").replace(/\s+/g," "),short=q.length>50?q.slice(0,50)+"……":q;return `<li><span class="hint" style="font-size:14px">${esc(x.src)}（${esc(x.type)}）</span><br>${esc(short)}${x.kind==="mcq"?`<br><b>答案：</b>${esc(String(x.opts[x.ans]).replace(/__/g,""))}`:""}</li>`}).join("")}</ul><p class="hint">这些已放进错题，连续答对两次才会移出。</p></div>`:""}
+    ${missed.length?`<div><p style="margin:0 0 4px"><b>要再看看的</b></p><ul class="missed">${missed.map(x=>{const q=String(x.stem||"").replace(/__(.+?)__/g,"【$1】").replace(/\s+/g," "),short=q.length>50?q.slice(0,50)+"……":q;return `<li><span class="hint" style="font-size:14px">${esc(x.src)}（${esc(x.type)}）</span><br>${esc(short)}${x.kind==="mcq"?`<br><b>答案：</b>${esc(String(x.opts[x.ans]).replace(/__/g,""))}`:x.kind==="fix"?`<br><b>答案：</b>${esc(x.fix)}`:""}</li>`}).join("")}</ul><p class="hint">这些已放进错题，连续答对两次才会移出。</p></div>`:""}
     <div class="row"><button class="btn" id="again">再来一轮</button>${missed.length?`<button class="btn ghost" id="redo">只练错的</button>`:""}</div>`;
   $("#again").onclick=start;if(missed.length)$("#redo").onclick=()=>{Q={items:shuffle(missed),k:0,score:0,missed:[],done:false};render()}}
 addEventListener("keydown",e=>{if(!Q||e.target.tagName==="TEXTAREA"||e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;const x=Q.items[Q.k];

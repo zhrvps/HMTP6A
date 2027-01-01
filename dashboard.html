@@ -436,7 +436,7 @@ function topicDetail(t){const now=Date.now(),S=statRows(t.items,t.tr),row=(a,b)=
   if(S.seen)h+=row("网站上从没错过",`${S.never} 题`)+row("最近一次做对",`${S.last} 题`);
   if(t.kind==="paper"){const ori=t.qs.filter(x=>/^M/.test(x.set)).map(x=>x.id),od=t.items.filter(it=>it.n>0&&ori.includes(it.k));
     if(ori.length)h+=row("来自原卷",`${ori.length} 题（当时错或不确定），做了 ${od.length} 题，已掌握 ${od.filter(it=>it.s>0&&!t.tr.has(it.k)).length} 题`);
-    const kinds=[["mcq","选择题"],["open","自己写的题"]].map(([k,lab])=>{const ids=new Set(t.qs.filter(x=>x.kind===k).map(x=>x.id));if(!ids.size)return "";const s=statRows(t.items.filter(it=>ids.has(it.k)),t.tr);return `${lab}：做了 ${s.seen}/${ids.size}，已掌握 ${s.ok}`}).filter(Boolean);
+    const kinds=[["mcq","选择题"],["open","自己写的题"]].map(([k,lab])=>{const ids=new Set(t.qs.filter(x=>k==="mcq"?x.kind==="mcq":x.kind!=="mcq").map(x=>x.id));if(!ids.size)return "";const s=statRows(t.items.filter(it=>ids.has(it.k)),t.tr);return `${lab}：做了 ${s.seen}/${ids.size}，已掌握 ${s.ok}`}).filter(Boolean);
     if(kinds.length>1)h+=row("分开算",kinds.join("<br>"));
     const g1=t.items.filter(it=>it.g===1).length,g2=t.items.filter(it=>it.g===2).length,g3=t.items.filter(it=>it.g===3).length,due=t.items.filter(it=>it.d&&it.d<=now&&!t.tr.has(it.k)).length;
     if(g1+g2+g3+due)h+=row("几天后复习",[g1?`错题改对了，等 3 天后复习：${g1} 题`:"",g2?`3 天后复习做对了，等 7 天后再复习：${g2} 题`:"",g3?`3 天和 7 天后复习都做对：${g3} 题`:"",due?`今天要复习：${due} 题`:""].filter(Boolean).join("<br>"))}
@@ -475,6 +475,7 @@ function flagBody(r){const d=r.data,x=PPD&&PPD[d.id],st=fst(d.status),id=fid(r);
     if(x.kind==="mcq"){const pick=d.pick;h+=`<ol class="fopts">${x.opts.map((o,j)=>`<li class="${j===x.ans?"r":j===pick?"x":""}">${stemH(o)}${j===x.ans?" <b>← 网站的答案</b>":""}${j===pick&&j!==x.ans?" <b>← 他选的</b>":""}</li>`).join("")}</ol>`;
       h+=`<div class="cmp"><div><h4>他的答案</h4><p>${pick!=null?`（${pick+1}）${stemH(x.opts[pick])}`:d.picked?esc(d.picked):`<span class="note">没有记录（标记时没有存他选了哪个）</span>`}</p></div><div><h4>网站的答案</h4><p>（${x.ans+1}）${stemH(x.opts[x.ans])}</p></div></div>`;
       h+=(x.why&&x.why.length?`<h4>讲解</h4><ul>${x.why.map((w,j)=>`<li>（${j+1}）${esc(w)}</li>`).join("")}</ul>`:"")+(x.keyNote?`<p class="fp">${esc(x.keyNote)}</p>`:"")+(x.note?`<p class="fp">${esc(x.note)}</p>`:"")}
+    else if(x.kind==="fix"){h+=`<div class="cmp"><div><h4>他写的</h4><p>${d.picked?esc(d.picked):`<span class="note">没有写</span>`}</p></div><div><h4>网站的答案</h4><p>${esc(x.fix)}${x.alt&&x.alt.length?`（也可以：${x.alt.map(esc).join("、")}）`:""}</p></div></div>`+(x.expl?`<h4>讲解</h4><p>${esc(x.expl)}</p>`:"")+(x.note?`<p class="fp">${esc(x.note)}</p>`:"")}
     else{h+=`<div class="cmp"><div><h4>他的答案</h4><p>${d.picked?esc(d.picked):`<span class="note">没有记录</span>`}</p>${d.mark?aiHTML(x,d.mark):""}</div><div><h4>网站的答案</h4><p>${esc(x.model||"")}</p></div></div>`;
       h+=`<h4>要写到的要点（共 ${x.max} 分）</h4><ul>${(x.pts||[]).map(p=>`<li>${esc(p.t)}（${p.m} 分）</li>`).join("")}</ul>`+(x.tips&&x.tips.length?`<h4>怎样写完整</h4><ul>${x.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:"")}
     if(x.his)h+=`<h4>他在原卷的答案</h4><p>${esc(x.his)}${x.hisNote?`<br><span class="fp">${esc(x.hisNote)}</span>`:""}</p>`}
