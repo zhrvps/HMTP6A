@@ -24,6 +24,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:12px;backgro
 <script>
 (async()=>{if(!(window.FAMILY&&FAMILY.name))return;
 if(!FAMILY.parent){document.querySelector("main").innerHTML="<p>只给家长看。</p>";return}
+const RND=(new URLSearchParams(location.search).get("r")||"2").replace(/\D/g,"")||"2";   /* 第几轮试批：?r=3 重新批一遍，结果分开存 */
 const SUPA="https://yezqrwjtwwhnuawmjeod.supabase.co",KEY="sb_publishable_HTl05cHUNd1LJ_-ai8GaAw_oXjk-NCT",CH=698,ME=FAMILY.name;
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const st=t=>$("#st").textContent=t;
@@ -38,14 +39,14 @@ const SE=/[。！？…”」』）!?]$/,endP=(t,x)=>SE.test(String(t||"").trim(
 const score=(x,res,t)=>{const all=res.points.every(p=>p.r==="yes");let s=res.points.reduce((n,p,i)=>n+(p.r==="yes"?x.pts[i].m:p.r==="partly"?Math.floor(x.pts[i].m)/2:0),0);
   if(res.typos.length)s-=.5;if((res.punct||[]).length||!endP(t,x))s-=.5;if(res.mistake&&all)s-=.5;return Math.max(0,Math.round(s*2)/2)};
 function show(){const rows=[];let n=0;
-  for(const j of jobs){const k=`aic2-${j.x.id}-${j.w}`,d=done[k];if(!d)continue;n++;const s=score(j.x,d.res,j.t),e=j.w==="h"?est(j.x):null;
+  for(const j of jobs){const k=`aic${RND}-${j.x.id}-${j.w}`,d=done[k];if(!d)continue;n++;const s=score(j.x,d.res,j.t),e=j.w==="h"?est(j.x):null;
     const bad=j.w==="m"?(s<j.x.max):(e!=null&&Math.abs(s-e)>=1);
     if(bad)rows.push(`<tr><td>${esc(j.x.tab)} ${esc(j.x.set)}<br>${esc(j.x.src)}</td><td>${j.w==="m"?"参考答案":"卷子旧答案"}<br><span class="small">${esc(j.t)}</span></td>
       <td class="bad">AI ${s}/${j.x.max}${e!=null?`<br>估分 ${e}`:""}</td><td>${d.res.points.map((p,i)=>`${{yes:"✓",partly:"~",no:"✗"}[p.r]} ${esc(j.x.pts[i].t)} <span class="small">— ${esc(p.note)}</span>`).join("<br>")}${d.res.typos.length?`<br>错别字：${d.res.typos.map(esc).join("；")}`:""}${(d.res.punct||[]).length||!endP(j.t,j.x)?`<br>标点：${(d.res.punct||[]).map(esc).join("；")||"最后没有句号"}`:""}${d.res.mistake?`<br>和文章不符：${esc(d.res.mistake)}`:""}</td></tr>`)}
   $("#out").innerHTML=`<p>已批 ${n} / ${jobs.length}。下面是不准的（参考答案没拿满分，或旧答案和估分差 1 分以上）：${rows.length} 个。</p>${rows.length?`<table><tr><th>题</th><th>答案</th><th>分数</th><th>AI 批改</th></tr>${rows.join("")}</table>`:""}`}
 await loadDone();show();
-$("#run").onclick=async()=>{$("#run").disabled=true;const todo=jobs.filter(j=>!done[`aic2-${j.x.id}-${j.w}`]);let stop="";
-  const one=async j=>{const k=`aic2-${j.x.id}-${j.w}`;let r;
+$("#run").onclick=async()=>{$("#run").disabled=true;const todo=jobs.filter(j=>!done[`aic${RND}-${j.x.id}-${j.w}`]);let stop="";
+  const one=async j=>{const k=`aic${RND}-${j.x.id}-${j.w}`;let r;
     const c=new AbortController(),tm=setTimeout(()=>c.abort(),60000);   // 不用 AbortSignal 的 timeout 功能（iOS 14 没有）
     try{r=await FAMILY.fetch(SUPA+"/functions/v1/hmt-mark",{method:"POST",signal:c.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({id:j.x.id,t:j.t})})}catch(e){return}finally{clearTimeout(tm)}
     if(r.status===429){stop="今天的 200 次用完了，明天再按一次接着做。";return}
