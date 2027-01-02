@@ -247,13 +247,16 @@ async function aiMark(x,t){
   try{const r=await FAM.fetch(SUPA.url+"/functions/v1/hmt-mark",{method:"POST",signal:c.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({id:x.id,t})});
     if(!r.ok)throw new Error("error "+r.status);
     const m=await r.json();if(!m||!Array.isArray(m.points)||m.points.length!==x.pts.length||m.points.some(p=>!AIR[p.r]))throw new Error("points");
-    return {points:m.points,mistake:m.mistake||"",typos:m.typos||[],punct:endPunct(t,m.punct||[]),grammar:m.grammar||[],tip:m.tip||""}}
+    return {points:m.points,mistake:m.mistake||"",typos:m.typos||[],punct:endPunct(t,m.punct||[],x),grammar:m.grammar||[],tip:m.tip||""}}
   finally{clearTimeout(tm)}}
 const knownTypos=(x,a)=>(x.typos||[]).filter(t=>{try{return new RegExp(t.re).test(a)}catch(e){return false}}).map(t=>t.msg);
 const half=m=>Math.floor(m)/2;
 /* 标点（1-2 家长：和错别字一样扣 0.5）：答案最后没有句号、问号或感叹号，网页自己就能看出来，不靠 AI */
-function endPunct(t,list){const a=String(t||"").trim();if(!a||/[。！？…”」』）!?]$/.test(a))return list;
+const SENT_END=/[。！？…”」』）!?]$/;
+/* 只查参考答案本身以句号等结尾的题：找词语的题（答案是一个词）和实用文（最后是署名、日期）不查 */
+function endPunct(t,list,x){const a=String(t||"").trim();if(!a||SENT_END.test(a)||(x&&!SENT_END.test(String(x.model||"").trim())))return list;
   const tail=a.slice(-6);return list.some(x=>x.includes(tail))?list:[...list,`${tail} → ${tail}。（最后要有句号）`]}   // 写到一部分：这点的一半分（往下取到 0.5）
+window.HMT_endPunct=endPunct;   /* 测试用 */
 /* 扣分（1-2 家长）：错别字 0.5、标点 0.5（各扣一次）；和文章不符的那一点由 AI 降成“写到一部分”，AI 没说是哪一点就扣 0.5。
    全对 = 每一点都写到、没有错别字、没有标点错误、没有和文章不符。 */
 function aiScore(x,m,a){const typo=m.typos.length>0||knownTypos(x,a).length>0,pu=(m.punct||[]).length>0,all=m.points.every(p=>p.r==="yes");
@@ -281,7 +284,7 @@ function checkOpen(x){
     box.innerHTML=(first!==null?mine(first,"第一次写的"):"")+mine(t,first!==null?"改过以后":"你写的");
     finish(ok,s,`<p class="ask">批改</p>${aiList(x,m,true)}${m.mistake?`<p class="slip"><b>和文章不符（这一点最多给一半分）：</b>${esc(m.mistake)}</p>`:""}${langHTML(x,m,t)}<p class="hint">这是 AI 批改的，也可能出错。觉得批得不对，就点下面的“这题有问题”。</p>`)};
   /* AI 连不上：用关键词打勾，自己核对 */
-  const self=t=>{const found=x.pts.map(p=>(p.k||[]).some(k=>t.includes(k))),ty=knownTypos(x,t),pu=endPunct(t,[]).length>0;
+  const self=t=>{const found=x.pts.map(p=>(p.k||[]).some(k=>t.includes(k))),ty=knownTypos(x,t),pu=endPunct(t,[],x).length>0;
     box.innerHTML=(first!==null?mine(first,"第一次写的"):"")+mine(t,first!==null?"改过以后":"你写的");
     $("#fb").innerHTML=`<div class="fb info"><h3>对照要点，给自己打分</h3>
       <p class="hint">AI 批改现在用不了，请自己核对。</p>

@@ -34,14 +34,14 @@ const done={};
 async function loadDone(){const r=await FAMILY.fetch(`${SUPA}/rest/v1/hmt_progress?learner=eq.${encodeURIComponent(ME)}&chapter=eq.${CH}&kind=eq.learner&select=key,data`,{headers:{apikey:KEY}});
   if(r.ok)(await r.json()).forEach(o=>{if(o.data&&o.data.res)done[o.key]=o.data})}
 const est=x=>{const m=String(x.hisNote||"").match(/(\d+(?:\.\d)?)\s*\/\s*(\d+)\s*分/g);if(!m)return null;return +m[m.length-1].match(/(\d+(?:\.\d)?)/)[1]};
-const endP=t=>/[。！？…”」』）!?]$/.test(String(t||"").trim());
+const SE=/[。！？…”」』）!?]$/,endP=(t,x)=>SE.test(String(t||"").trim())||!SE.test(String(x.model||"").trim());   /* 和 papers.html 的 endPunct 一样 */
 const score=(x,res,t)=>{const all=res.points.every(p=>p.r==="yes");let s=res.points.reduce((n,p,i)=>n+(p.r==="yes"?x.pts[i].m:p.r==="partly"?Math.floor(x.pts[i].m)/2:0),0);
-  if(res.typos.length)s-=.5;if((res.punct||[]).length||!endP(t))s-=.5;if(res.mistake&&all)s-=.5;return Math.max(0,Math.round(s*2)/2)};
+  if(res.typos.length)s-=.5;if((res.punct||[]).length||!endP(t,x))s-=.5;if(res.mistake&&all)s-=.5;return Math.max(0,Math.round(s*2)/2)};
 function show(){const rows=[];let n=0;
   for(const j of jobs){const k=`aic2-${j.x.id}-${j.w}`,d=done[k];if(!d)continue;n++;const s=score(j.x,d.res,j.t),e=j.w==="h"?est(j.x):null;
     const bad=j.w==="m"?(s<j.x.max):(e!=null&&Math.abs(s-e)>=1);
     if(bad)rows.push(`<tr><td>${esc(j.x.tab)} ${esc(j.x.set)}<br>${esc(j.x.src)}</td><td>${j.w==="m"?"参考答案":"卷子旧答案"}<br><span class="small">${esc(j.t)}</span></td>
-      <td class="bad">AI ${s}/${j.x.max}${e!=null?`<br>估分 ${e}`:""}</td><td>${d.res.points.map((p,i)=>`${{yes:"✓",partly:"~",no:"✗"}[p.r]} ${esc(j.x.pts[i].t)} <span class="small">— ${esc(p.note)}</span>`).join("<br>")}${d.res.typos.length?`<br>错别字：${d.res.typos.map(esc).join("；")}`:""}${(d.res.punct||[]).length||!endP(j.t)?`<br>标点：${(d.res.punct||[]).map(esc).join("；")||"最后没有句号"}`:""}${d.res.mistake?`<br>和文章不符：${esc(d.res.mistake)}`:""}</td></tr>`)}
+      <td class="bad">AI ${s}/${j.x.max}${e!=null?`<br>估分 ${e}`:""}</td><td>${d.res.points.map((p,i)=>`${{yes:"✓",partly:"~",no:"✗"}[p.r]} ${esc(j.x.pts[i].t)} <span class="small">— ${esc(p.note)}</span>`).join("<br>")}${d.res.typos.length?`<br>错别字：${d.res.typos.map(esc).join("；")}`:""}${(d.res.punct||[]).length||!endP(j.t,j.x)?`<br>标点：${(d.res.punct||[]).map(esc).join("；")||"最后没有句号"}`:""}${d.res.mistake?`<br>和文章不符：${esc(d.res.mistake)}`:""}</td></tr>`)}
   $("#out").innerHTML=`<p>已批 ${n} / ${jobs.length}。下面是不准的（参考答案没拿满分，或旧答案和估分差 1 分以上）：${rows.length} 个。</p>${rows.length?`<table><tr><th>题</th><th>答案</th><th>分数</th><th>AI 批改</th></tr>${rows.join("")}</table>`:""}`}
 await loadDone();show();
 $("#run").onclick=async()=>{$("#run").disabled=true;const todo=jobs.filter(j=>!done[`aic2-${j.x.id}-${j.w}`]);let stop="";
