@@ -365,6 +365,7 @@ function aiHTML(x,ai){if(!ai||!ai.r)return "";
   return `<ul class="aim">${ai.r.map((r,i)=>`<li class="${esc(r)}">${AIR[r]||"?"} ${x&&x.pts&&x.pts[i]?esc(x.pts[i].t):"第 "+(i+1)+" 点"}${ai.n&&ai.n[i]?`<span class="small"> — ${esc(ai.n[i])}</span>`:""}</li>`).join("")}</ul>`
    +(ai.mi?`<div class="small">和文章不符：${esc(ai.mi)}</div>`:"")
    +((ai.ty||[]).length?`<div class="aty">错别字：${ai.ty.map(esc).join("；")}</div>`:"")
+   +((ai.pu||[]).length?`<div class="aty">标点：${ai.pu.map(esc).join("；")}</div>`:"")
    +((ai.gr||[]).length?`<div class="small">病句：${ai.gr.map(esc).join("；")}</div>`:"")}
 /* 每次作答的结果：first = 第一次就写全，fixed = 看了提示（改过）才写全，not = 还没写全。
    新记录有 ok；旧记录（自己打勾、没有 ok）满分就算第一次写全。s 是最后的分数（错别字已扣）。 */

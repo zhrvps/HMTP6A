@@ -247,23 +247,29 @@ async function aiMark(x,t){
   try{const r=await FAM.fetch(SUPA.url+"/functions/v1/hmt-mark",{method:"POST",signal:c.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({id:x.id,t})});
     if(!r.ok)throw new Error("error "+r.status);
     const m=await r.json();if(!m||!Array.isArray(m.points)||m.points.length!==x.pts.length||m.points.some(p=>!AIR[p.r]))throw new Error("points");
-    return {points:m.points,mistake:m.mistake||"",typos:m.typos||[],grammar:m.grammar||[],tip:m.tip||""}}
+    return {points:m.points,mistake:m.mistake||"",typos:m.typos||[],punct:endPunct(t,m.punct||[]),grammar:m.grammar||[],tip:m.tip||""}}
   finally{clearTimeout(tm)}}
 const knownTypos=(x,a)=>(x.typos||[]).filter(t=>{try{return new RegExp(t.re).test(a)}catch(e){return false}}).map(t=>t.msg);
-const half=m=>Math.floor(m)/2;   // 写到一部分：这点的一半分（往下取到 0.5）
-function aiScore(x,m,a){const typo=m.typos.length>0||knownTypos(x,a).length>0;
-  let s=m.points.reduce((n,p,i)=>n+(p.r==="yes"?x.pts[i].m:p.r==="partly"?half(x.pts[i].m):0),0);if(typo)s=Math.max(0,s-0.5);s=Math.round(s*2)/2;
-  return {s,typo,full:m.points.every(p=>p.r==="yes")&&!typo}}
+const half=m=>Math.floor(m)/2;
+/* 标点（1-2 家长：和错别字一样扣 0.5）：答案最后没有句号、问号或感叹号，网页自己就能看出来，不靠 AI */
+function endPunct(t,list){const a=String(t||"").trim();if(!a||/[。！？…”」』）!?]$/.test(a))return list;
+  const tail=a.slice(-6);return list.some(x=>x.includes(tail))?list:[...list,`${tail} → ${tail}。（最后要有句号）`]}   // 写到一部分：这点的一半分（往下取到 0.5）
+/* 扣分（1-2 家长）：错别字 0.5、标点 0.5（各扣一次）；和文章不符的那一点由 AI 降成“写到一部分”，AI 没说是哪一点就扣 0.5。
+   全对 = 每一点都写到、没有错别字、没有标点错误、没有和文章不符。 */
+function aiScore(x,m,a){const typo=m.typos.length>0||knownTypos(x,a).length>0,pu=(m.punct||[]).length>0,all=m.points.every(p=>p.r==="yes");
+  let s=m.points.reduce((n,p,i)=>n+(p.r==="yes"?x.pts[i].m:p.r==="partly"?half(x.pts[i].m):0),0);if(typo)s-=0.5;if(pu)s-=0.5;if(m.mistake&&all)s-=0.5;s=Math.max(0,Math.round(s*2)/2);
+  return {s,typo,full:all&&!typo&&!pu&&!m.mistake}}
 const aiList=(x,m,open)=>`<ul class="aip">${m.points.map((p,i)=>`<li class="${p.r}"><span class="ic" aria-hidden="true">${AIR[p.r][0]}</span><span><b>${open?esc(x.pts[i].t)+`（${x.pts[i].m} 分）· `:x.pts.length>1?`第 ${i+1} 点：`:""}${AIR[p.r][1]}</b>${p.note?`<br>${esc(p.note)}`:""}</span></li>`).join("")}</ul>`;
 const langHTML=(x,m,a)=>{const ty=[...m.typos,...knownTypos(x,a).filter(t=>!m.typos.some(y=>t.includes(y.split(" → ")[1]||"\u0000")))];
   return (ty.length?`<div class="lang bad"><b>错别字</b>（扣 0.5 分）<ul>${ty.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div>`:"")
+   +((m.punct||[]).length?`<div class="lang bad"><b>标点</b>（扣 0.5 分）<ul>${m.punct.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div>`:"")
    +(m.grammar.length?`<div class="lang"><b>句子要改</b>（不扣分）<ul>${m.grammar.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div>`:"")};
 function checkOpen(x){
   const box=$("#obox"),q=Q.items[Q.k],here=()=>document.body.contains(box)&&Q.items[Q.k]===q&&!Q.done;
   let first=null,firstM=null,busy=false;
   const mine=(t,lab="你写的")=>`<p class="ask">${lab}</p><p class="mytext">${esc(t)}</p>`;
   const save=e=>{const L=loadSet(x.sid);const list=L.ans[x.id]||(L.ans[x.id]=[]);list.push({t:Date.now(),m:x.max,...e});if(list.length>3)list.shift();saveSet(x.sid)};
-  const pack=(m)=>({r:m.points.map(p=>p.r),n:m.points.map(p=>String(p.note||"").slice(0,80)),ty:m.typos,gr:m.grammar,mi:String(m.mistake||"").slice(0,120)});
+  const pack=(m)=>({r:m.points.map(p=>p.r),n:m.points.map(p=>String(p.note||"").slice(0,80)),ty:m.typos,pu:m.punct||[],gr:m.grammar,mi:String(m.mistake||"").slice(0,120)});
   const finish=(ok,s,body)=>{Q.done=true;if(ok)Q.score++;else Q.missed.push(x);const mm=record(x.id,ok);track.q(ok,x,"open");
     $("#fb").innerHTML=`<div class="fb ${ok?"ok":"no"}"><p class="score" style="font-size:24px">${s} / ${x.max} 分${ok?" · 第一次就写全了！":first!==null&&s>=x.max?" · 看了提示才写全":""}</p>${body}
       <p><b>参考答案：</b>${esc(x.model).replace(/\n/g,"<br>")}</p>
@@ -273,18 +279,18 @@ function checkOpen(x){
   /* AI 批好了，给他看全部 */
   const done=(t,m)=>{const {s,full}=aiScore(x,m,t),ok=full&&first===null;Q.last={a:t,ai:pack(m),s};
     box.innerHTML=(first!==null?mine(first,"第一次写的"):"")+mine(t,first!==null?"改过以后":"你写的");
-    finish(ok,s,`<p class="ask">批改</p>${aiList(x,m,true)}${m.mistake?`<p class="slip"><b>要注意：</b>${esc(m.mistake)}</p>`:""}${langHTML(x,m,t)}<p class="hint">这是 AI 批改的，也可能出错。觉得批得不对，就点下面的“这题有问题”。</p>`)};
+    finish(ok,s,`<p class="ask">批改</p>${aiList(x,m,true)}${m.mistake?`<p class="slip"><b>和文章不符（这一点最多给一半分）：</b>${esc(m.mistake)}</p>`:""}${langHTML(x,m,t)}<p class="hint">这是 AI 批改的，也可能出错。觉得批得不对，就点下面的“这题有问题”。</p>`)};
   /* AI 连不上：用关键词打勾，自己核对 */
-  const self=t=>{const found=x.pts.map(p=>(p.k||[]).some(k=>t.includes(k))),ty=knownTypos(x,t);
+  const self=t=>{const found=x.pts.map(p=>(p.k||[]).some(k=>t.includes(k))),ty=knownTypos(x,t),pu=endPunct(t,[]).length>0;
     box.innerHTML=(first!==null?mine(first,"第一次写的"):"")+mine(t,first!==null?"改过以后":"你写的");
     $("#fb").innerHTML=`<div class="fb info"><h3>对照要点，给自己打分</h3>
       <p class="hint">AI 批改现在用不了，请自己核对。</p>
       <p style="font-size:15px">网页先帮你找了一遍（绿框 = 你的答案里好像有）。请自己再看一次：写到了就打勾，没写到就不勾。换一种说法、意思对也可以勾。</p>
       <div class="chk">${x.pts.map((p,i)=>`<label class="${found[i]?"found":""}"><input type="checkbox" data-m="${p.m}"${found[i]?" checked":""}><span>${esc(p.t)}（${p.m} 分）</span></label>`).join("")}</div>
-      ${ty.length?`<p class="warn">注意错别字：${esc(ty.join("；"))}。写错字要扣 0.5 分。</p>`:""}
+      ${ty.length?`<p class="warn">注意错别字：${esc(ty.join("；"))}。写错字要扣 0.5 分。</p>`:""}${pu?`<p class="warn">答案最后没有句号，标点要扣 0.5 分。</p>`:""}
       <div class="row"><button class="btn" id="done">打好分了</button></div></div><div id="res"></div>`;
     $("#done").onclick=()=>{if(Q.done)return;const boxes=[...document.querySelectorAll(".chk input")];
-      let s=boxes.reduce((n,b)=>n+(b.checked?+b.dataset.m:0),0);if(ty.length)s=Math.max(0,s-0.5);s=Math.round(s*2)/2;
+      let s=boxes.reduce((n,b)=>n+(b.checked?+b.dataset.m:0),0);if(ty.length)s-=0.5;if(pu)s-=0.5;s=Math.max(0,Math.round(s*2)/2);
       const ok=s>=x.max&&first===null;Q.last={a:t,s,self:1};
       save({a:(first??t).slice(0,400),s,ok,...(first!==null?{a2:t.slice(0,400),ai:pack(firstM)}:{}),self:1});
       finish(ok,s,"")}};
